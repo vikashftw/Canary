@@ -1,3 +1,10 @@
+// MUST be imported before anything pulls in `@browserbasehq/sdk` (and before
+// `@sentry/node`, which the breadcrumb log lazy-loads): the SDK's shim layer
+// auto-detects its runtime at first import, and once @sentry/node patches Node
+// globals that detection throws "you must import '@browserbasehq/sdk/shims/node'
+// before importing anything else". Registering the node shim up-front fixes it so
+// detection + Sentry can coexist (the explorer-on-Browserbase shim clash).
+import "@browserbasehq/sdk/shims/node";
 import {
   chromium,
   type Browser,
