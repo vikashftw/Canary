@@ -53,10 +53,13 @@ async function main(): Promise<void> {
   reasoning.expect("cart total === sum(line item lineTotals)");
 
   const browser = await getBrowser();
-  // connectOverCDP (Browserbase) returns a browser that may already have a
-  // default context; newContext() works for both modes.
-  const context = await browser.newContext();
-  const page = await context.newPage();
+  // Reuse the session's EXISTING context+page. For a Browserbase connectOverCDP
+  // session the replay records the ORIGINAL page; newContext()/newPage() open a
+  // fresh tab the replay never films (a blank recording) even though the run
+  // works. pages()[0] keeps the detection visible in the Browserbase replay; the
+  // `??` fallbacks cover local Chromium (launch() starts with no context/page).
+  const context = browser.contexts()[0] ?? (await browser.newContext());
+  const page = context.pages()[0] ?? (await context.newPage());
 
   try {
     // --- Drive the UI deterministically: reset -> add p1 -> add p1 -> read ---
