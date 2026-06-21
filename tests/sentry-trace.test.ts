@@ -111,6 +111,17 @@ describe("mapSentryTraceResponse (raw Sentry shape → TraceData)", () => {
     expect(trace.errors[0]).toMatchObject({ type: "TypeError", value: "boom" });
   });
 
+  it("collects orphan_errors (errors not attached to a transaction)", () => {
+    const raw = {
+      transactions: [{ span_id: "a", op: "x", children: [] }],
+      orphan_errors: [{ type: "ReferenceError", value: "x is not defined", level: "error" }],
+    };
+    const trace = mapSentryTraceResponse("t", raw);
+    expect(trace.spans).toHaveLength(1);
+    expect(traceHasErrors(trace)).toBe(true);
+    expect(trace.errors[0]).toMatchObject({ type: "ReferenceError" });
+  });
+
   it("tolerates wrapped shapes ({transactions:[...]}) and odd values", () => {
     const raw = { transactions: [{ span_id: "a", op: "x", children: [] }] };
     const trace = mapSentryTraceResponse("t", raw);

@@ -98,7 +98,10 @@ export function summarizeTrace(trace: TraceData): string {
 }
 
 function formatValue(v: unknown): string {
-  if (typeof v === "number") return Number.isInteger(v) ? String(v) : v.toFixed(2);
+  // Full precision on purpose: this summary feeds the judge, and the tool's whole
+  // job is catching math errors — rounding $9.999 to "10.00" would mask a bug.
+  // String(number) is already deterministic across runs.
+  if (typeof v === "number") return String(v);
   if (typeof v === "string") return v;
   return JSON.stringify(v);
 }

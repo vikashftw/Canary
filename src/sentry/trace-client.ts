@@ -60,6 +60,8 @@ export interface SentryApiOptions {
   baseUrl?: string;
   /** Restrict to a project id; -1 = all projects in the org (default). */
   projectId?: string;
+  /** Abort the request after this many ms (default 10000) so triage never hangs. */
+  timeoutMs?: number;
   /** Injectable for tests; defaults to global fetch. */
   fetchImpl?: typeof fetch;
 }
@@ -84,6 +86,7 @@ export class SentryApiTraceClient implements TraceClient {
         Authorization: `Bearer ${this.opts.authToken}`,
         "Content-Type": "application/json",
       },
+      signal: AbortSignal.timeout(this.opts.timeoutMs ?? 10_000),
     });
 
     if (res.status === 404) return null; // trace not (yet) ingested
@@ -118,6 +121,12 @@ export function mapSentryTraceResponse(traceId: string, raw: unknown): TraceData
     }
   };
   for (const r of roots) walk(r);
+
+  // Sentry can return `orphan_errors` (errors not attached to any transaction)
+  // as a sibling of the trace tree. Collect those too.
+  if (isRecord(raw) && Array.isArray(raw.orphan_errors)) {
+    for (const e of mapErrors(raw.orphan_errors) ?? []) allErrors.push(e);
+  }
 
   return { traceId, spans, errors: allErrors };
 }
