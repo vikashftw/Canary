@@ -175,11 +175,22 @@ export class FakeFindingStore implements FindingStore {
     // Find the issue this finding belongs to.
     const issue = this.findIssueByFindingId(res.findingId);
     if (!issue) return;
-    issue.status = res.status;
-    issue.verified = res.verified;
-    if (res.status === "fixed" && res.verified) {
-      // Resolve only from a non-regressed state; a regressed issue stays surfaced.
+    const verifiedFix = res.status === "fixed" && res.verified;
+    // A verified fix RESOLVES the issue (unless it already regressed — a regressed
+    // issue stays surfaced) and records the resolved status. A non-fixed / unverified
+    // resolution (e.g. a later needs-human hand-off) must NOT clobber a status/verified
+    // already earned by a verified fix — otherwise ONE unified issue would show the
+    // `resolved`/`regressed` state yet report `verified:false`, splitting the story.
+    if (verifiedFix) {
+      issue.status = res.status;
+      issue.verified = res.verified;
       if (issue.state !== "regressed") issue.state = "resolved";
+    } else if (!issue.verified) {
+      // Only annotate status from a non-verified resolution while the issue has not
+      // yet been verified-fixed (its state is still unresolved); never downgrade a
+      // resolved/regressed record.
+      issue.status = res.status;
+      issue.verified = res.verified;
     }
   }
 

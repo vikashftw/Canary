@@ -9,6 +9,7 @@
   },
   "scripts": {
     "explore": "tsx run.ts",
+    "loop": "tsx loop.ts",
     "agent": "tsx stagehand-run.ts",
     "verify": "tsx verify.ts"
   },

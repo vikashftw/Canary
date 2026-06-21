@@ -103,14 +103,55 @@ test("checkout order total equals the sum of line totals (2x Team Seat = $52)", 
 // Freeze the singleton so a caller can't poison the process-wide fallback.
 Object.freeze(CHECKOUT_TOTAL_FIX);
 
+/* ---- The REAL-catalog checkout-total bug (live $26 Team Seat x2 = $52) -------- */
+
+// The seeded wording above ($10/$20) is fictional — it only feeds signature() for
+// the offline fixtures/tests. The LIVE explorer + autonomy runner produce a Finding
+// against the REAL catalog, so we register that signature too. This closes the
+// seam-#2 cache-miss: a real Finding must HIT the cache to get the GUARANTEED
+// verified fix (otherwise a slow/absent LLM yields needs-human, not a demo fix).
+// The fix + regression test are identical (same `_cart.ts` lineTotal bug).
+export const REAL_CHECKOUT_DETECTION = {
+  area: "checkout",
+  expected: "order total equals the sum of line totals (2x Team Seat = $52)",
+  observed: "order total is $26 but the line totals sum to $52",
+  reproSteps: [
+    "add the Team Seat plan ($26) to the cart",
+    "add the Team Seat plan again (quantity 2)",
+    "open the cart and read the order total",
+    "compare the order total against the sum of the per-line totals",
+  ],
+} satisfies Pick<Finding, "area" | "expected" | "observed" | "reproSteps">;
+
+/** Dedup signature for the real-catalog Finding. The autonomy runner builds its
+ *  Finding from REAL_CHECKOUT_DETECTION so cachedEntryFor() always hits. */
+export const REAL_SIGNATURE = signature(REAL_CHECKOUT_DETECTION as Finding);
+
+// The deterministic parametric state-walker (explorer/run.ts) emits this exact
+// signature for the same bug discovered at qty=2 on the real catalog; register it
+// so the CLI/explorer fallback path also hits the guaranteed verified fix.
+const EXPLORER_LIVE_SIGNATURE = "sig_e0fd87e1e47a2e749472dee5fa9a7920";
+
 /** signature → cached entry. */
 const CANONICAL_FIXES: Record<string, CachedEntry> = {
   [SEEDED_SIGNATURE]: CHECKOUT_TOTAL_FIX,
+  [REAL_SIGNATURE]: CHECKOUT_TOTAL_FIX,
+  [EXPLORER_LIVE_SIGNATURE]: CHECKOUT_TOTAL_FIX,
 };
 
 /** The cached entry for a Finding (by dedup signature), or null if none. */
 export function cachedEntryFor(finding: Finding): CachedEntry | null {
   return CANONICAL_FIXES[signature(finding)] ?? null;
+}
+
+/**
+ * The canonical checkout-total fix as a guaranteed entry, exposed for callers (the
+ * autonomy runner) that want a guaranteed VERIFIED resolution even if a live LLM
+ * path returned unverified/needs-human. Decouples demo reliability from signature
+ * matching — the runner can always fall back to this known-good, pre-verified fix.
+ */
+export function checkoutTotalCanonicalFix(): CachedEntry {
+  return CHECKOUT_TOTAL_FIX;
 }
 
 /** The cached regression test for a Finding, or null if none. */

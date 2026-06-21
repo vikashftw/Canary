@@ -47,6 +47,18 @@ export interface SentryLike {
     data?: Record<string, unknown>;
   }): void;
   captureMessage(message: string, level?: string): string;
+  /**
+   * Capture a full event so we can attach a `fingerprint`. We use this for the
+   * CONCLUDING event so it carries the SAME fingerprint as the Finding's
+   * signature — collapsing the breadcrumb trail and the fingerprinted
+   * finding/regression issue into ONE Sentry issue. Optional: SDKs/shapes
+   * lacking it fall back to {@link captureMessage} (no fingerprint).
+   */
+  captureEvent?(event: {
+    message: string;
+    level?: string;
+    fingerprint?: string[];
+  }): string;
   /** Best-effort delivery of buffered events; the explorer exits right after. */
   flush?(timeout?: number): Promise<boolean>;
 }
@@ -54,7 +66,12 @@ export interface SentryLike {
 /** Where reasoning breadcrumbs go. Fake = buffer; live = Sentry. */
 export interface BreadcrumbSink {
   add(crumb: ReasoningBreadcrumb): void;
-  capture(summary: string, level: "info" | "error"): void;
+  /**
+   * Emit the concluding event. When `signature` is provided it becomes the
+   * event's fingerprint (live sink) so this event groups onto the SAME Sentry
+   * issue as the fingerprinted Finding/regression.
+   */
+  capture(summary: string, level: "info" | "error", signature?: string): void;
   /** Deliver anything buffered before the process exits. */
   flush(): Promise<void>;
 }
@@ -66,14 +83,20 @@ export interface BreadcrumbSink {
  */
 export class BufferSink implements BreadcrumbSink {
   readonly breadcrumbs: ReasoningBreadcrumb[] = [];
-  readonly captured: Array<{ summary: string; level: "info" | "error" }> = [];
+  readonly captured: Array<{
+    summary: string;
+    level: "info" | "error";
+    signature?: string;
+  }> = [];
 
   add(crumb: ReasoningBreadcrumb): void {
     this.breadcrumbs.push(crumb);
   }
 
-  capture(summary: string, level: "info" | "error"): void {
-    this.captured.push({ summary, level });
+  capture(summary: string, level: "info" | "error", signature?: string): void {
+    // Keep the no-signature shape identical to the original (backward compatible
+    // with existing tests/call-sites); only attach `signature` when provided.
+    this.captured.push(signature === undefined ? { summary, level } : { summary, level, signature });
   }
 
   async flush(): Promise<void> {
@@ -83,8 +106,11 @@ export class BufferSink implements BreadcrumbSink {
 
 /**
  * Live sink: forwards each reasoning step to Sentry as a categorized breadcrumb
- * and emits the concluding `captureMessage` event that carries the whole trail.
- * A MISMATCH is elevated to `error` level so it pops in the issue timeline.
+ * and emits the concluding event that carries the whole trail. When a signature
+ * is supplied it captures via `captureEvent` with `fingerprint:[signature]` so
+ * the event groups onto the SAME issue as the fingerprinted Finding; otherwise
+ * it falls back to `captureMessage`. A MISMATCH is elevated to `error` level so
+ * it pops in the issue timeline.
  */
 export class SentrySink implements BreadcrumbSink {
   constructor(private readonly sentry: SentryLike) {}
@@ -100,7 +126,17 @@ export class SentrySink implements BreadcrumbSink {
     });
   }
 
-  capture(summary: string, level: "info" | "error"): void {
+  capture(summary: string, level: "info" | "error", signature?: string): void {
+    // With a signature, emit a full event carrying `fingerprint:[signature]` so
+    // this concluding event (with the EXPECT/ACTION/OBSERVED/MISMATCH crumbs
+    // attached above) groups onto the SAME Sentry issue as the fingerprinted
+    // Finding/regression — one unified issue, the whole detective trail.
+    if (signature !== undefined && typeof this.sentry.captureEvent === "function") {
+      this.sentry.captureEvent({ message: summary, level, fingerprint: [signature] });
+      return;
+    }
+    // No signature (or an SDK shape without captureEvent): behave exactly as
+    // before — a plain message capture, no fingerprint.
     this.sentry.captureMessage(summary, level);
   }
 
@@ -164,9 +200,15 @@ export class BreadcrumbReasoningLog {
   /**
    * Emit the Sentry event that carries the whole breadcrumb trail. A violation
    * is captured at `error` level; a clean run at `info`.
+   *
+   * Pass the Finding's `signature` (from `signature(finding)` in
+   * `src/contracts`) to fingerprint this concluding event onto the SAME Sentry
+   * issue as the fingerprinted Finding/regression — so the breadcrumb trail and
+   * the resolved→regressed state live on ONE unified issue. Omit it to keep the
+   * original behavior (a plain capture, no fingerprint).
    */
-  conclude(summary: string, violation: boolean): void {
-    this.sink.capture(summary, violation ? "error" : "info");
+  conclude(summary: string, violation: boolean, signature?: string): void {
+    this.sink.capture(summary, violation ? "error" : "info", signature);
   }
 
   /** Flush buffered events to Sentry before the explorer process exits. */
