@@ -110,6 +110,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--offline", action="store_true", help="run the in-process simulator (no Band)")
     p.add_argument("--agent", choices=list(_ADAPTERS), help="run one agent live on Band")
     p.add_argument("--kickoff", action="store_true", help="open a Band room + send the hunt")
+    p.add_argument("--doctor", action="store_true", help="preflight: offline + live readiness")
     p.add_argument("--area", default="checkout", help="surface to hunt (default: checkout)")
     p.add_argument("-v", "--verbose", action="store_true")
     args = p.parse_args(argv)
@@ -118,6 +119,10 @@ def main(argv: list[str] | None = None) -> int:
         format="%(levelname)s %(name)s: %(message)s",
     )
 
+    if args.doctor:
+        from bloodhound_band import doctor
+
+        return doctor.main()
     if args.agent:
         return asyncio.run(run_agent(args.agent))
     if args.kickoff:
