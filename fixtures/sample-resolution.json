@@ -3,7 +3,7 @@
   "confirmed": true,
   "rootCause": "Line total ignores quantity: subtotal sums unit price once per line instead of price * qty (reference-app/cart.ts).",
   "fixDiff": "--- a/reference-app/cart.ts\n+++ b/reference-app/cart.ts\n@@\n-    subtotal += item.price;\n+    subtotal += item.price * item.qty;\n",
-  "regressionTestPath": "tests/checkout_total.spec.ts",
+  "regressionTestPath": "tests/regression/checkout_total.spec.ts",
   "verified": true,
   "status": "fixed"
 }
