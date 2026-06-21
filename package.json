@@ -1,0 +1,22 @@
+{
+  "name": "bloodhound",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Bloodhound — dual-oracle autonomous QA swarm. This package: the triage & fix engine + frozen contracts.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^4.1.9"
+  }
+}
