@@ -45,6 +45,10 @@ export default function CheckoutPage() {
   }, []);
 
   useEffect(() => {
+    // Initial cart load on mount. `refresh` only updates state inside its async
+    // continuations (after the await), never synchronously in this effect body,
+    // so it does not cause cascading renders — the rule is a false positive here.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void refresh();
   }, [refresh]);
 

@@ -11,10 +11,11 @@
  * it to the findings seam, mirrors it to disk, and prints TRIGGER_TRIAGE <id> —
  * the marker the orchestrator watches to kick off triage.
  */
+import "./env.js"; // MUST be first: loads .env into process.env before any read.
 import { writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { getBrowser } from "./browser.js";
+import { getBrowserSession } from "./browser.js";
 import { createReasoningLog } from "./sentry-breadcrumbs.js";
 
 // TYPE-ONLY import — we never edit or redefine the frozen contract, we just
@@ -22,6 +23,26 @@ import { createReasoningLog } from "./sentry-breadcrumbs.js";
 import type { Finding } from "../src/contracts/finding";
 
 const APP_URL = process.env.APP_URL || "http://localhost:3000";
+
+/**
+ * Hosts the Browserbase CLOUD browser cannot reach: there, "localhost" is the
+ * Browserbase container, not your laptop. Driving such a URL from the cloud
+ * loads nothing → blank replay. Used to warn before we waste a session.
+ */
+function isLocalHost(url: string): boolean {
+  try {
+    const h = new URL(url).hostname;
+    return (
+      h === "localhost" ||
+      h === "127.0.0.1" ||
+      h === "0.0.0.0" ||
+      h === "::1" ||
+      h.endsWith(".local")
+    );
+  } catch {
+    return false;
+  }
+}
 
 /** Server cart JSON shape (STABLE — produced by /api/checkout/*). */
 interface CartLine {
@@ -52,18 +73,71 @@ async function main(): Promise<void> {
   const reasoning = await createReasoningLog(process.env);
   reasoning.expect("cart total === sum(line item lineTotals)");
 
-  const browser = await getBrowser();
-  // Reuse the session's EXISTING context+page. For a Browserbase connectOverCDP
-  // session the replay records the ORIGINAL page; newContext()/newPage() open a
-  // fresh tab the replay never films (a blank recording) even though the run
-  // works. pages()[0] keeps the detection visible in the Browserbase replay; the
-  // `??` fallbacks cover local Chromium (launch() starts with no context/page).
-  const context = browser.contexts()[0] ?? (await browser.newContext());
-  const page = context.pages()[0] ?? (await context.newPage());
+  const session = await getBrowserSession();
+  const { browser, context, page } = session;
+
+  // Optional extra HTTP headers (JSON), applied to every request in the context.
+  // Free tunnels gate real browsers behind an interstitial that has none of our
+  // testids — this skips them: pinggy → {"X-Pinggy-No-Screen":"true"},
+  // ngrok → {"ngrok-skip-browser-warning":"true"}. No-op when unset.
+  const extraHeadersRaw = process.env.EXPLORER_EXTRA_HEADERS;
+  if (extraHeadersRaw) {
+    try {
+      const headers = JSON.parse(extraHeadersRaw) as Record<string, string>;
+      await context.setExtraHTTPHeaders(headers);
+      console.log(
+        "[explorer] applied EXPLORER_EXTRA_HEADERS: " +
+          Object.keys(headers).join(", "),
+      );
+    } catch (err) {
+      console.warn(
+        "[explorer] ignoring invalid EXPLORER_EXTRA_HEADERS (must be JSON): " +
+          String(err),
+      );
+    }
+  }
+
+  // Catch the #1 cause of a blank Browserbase replay before we burn the session:
+  // a cloud browser pointed at a localhost APP_URL can't reach your machine.
+  if (session.cloud && isLocalHost(APP_URL)) {
+    console.warn(
+      "[explorer] ⚠️  APP_URL is " +
+        APP_URL +
+        " but this is a CLOUD browser — it cannot reach your machine's " +
+        "localhost. Expose the app with a tunnel (e.g. `cloudflared tunnel " +
+        "--url http://localhost:" +
+        (process.env.PORT || "3100") +
+        "`) and set APP_URL to the public https URL, or the replay will be blank.",
+    );
+  }
 
   try {
     // --- Drive the UI deterministically: reset -> add p1 -> add p1 -> read ---
-    await page.goto(APP_URL + "/checkout", { waitUntil: "networkidle" });
+    // domcontentloaded (not networkidle): under `next dev` the HMR websocket
+    // keeps the network perpetually "busy", so networkidle never settles and the
+    // nav hangs until timeout. We assert readiness explicitly via the reset
+    // control instead — and on failure (typically an unreachable cloud URL) we
+    // throw with actionable guidance rather than dying on an opaque timeout.
+    try {
+      await page.goto(APP_URL + "/checkout", {
+        waitUntil: "domcontentloaded",
+        timeout: 45_000,
+      });
+      await page.waitForSelector("[data-testid=reset]", { timeout: 20_000 });
+    } catch (err) {
+      if (session.cloud) {
+        throw new Error(
+          "[explorer] cloud browser could not load " +
+            APP_URL +
+            "/checkout — it almost certainly can't reach that host. Point " +
+            "APP_URL at a PUBLIC tunnel URL, not localhost." +
+            (session.replayUrl ? " Replay: " + session.replayUrl + "." : "") +
+            " Cause: " +
+            String(err),
+        );
+      }
+      throw err;
+    }
 
     await page.click("[data-testid=reset]");
     reasoning.action("reset cart to empty");
@@ -204,8 +278,22 @@ async function main(): Promise<void> {
     // The marker the orchestrator greps for to trigger triage.
     console.log("TRIGGER_TRIAGE " + id);
   } finally {
-    await context.close();
-    await browser.close();
+    // Cloud only: give the recorder a beat to capture the final cart state so the
+    // replay doesn't cut off mid-action. Harmless if the page is already gone.
+    if (session.cloud) {
+      try {
+        await page.waitForTimeout(1500);
+      } catch {
+        /* page already closed */
+      }
+    }
+    // browser.close() tears down all contexts/pages in both modes; for
+    // Browserbase it disconnects, which ends the session and finalizes the replay.
+    try {
+      await browser.close();
+    } catch {
+      /* best-effort */
+    }
   }
 }
 
