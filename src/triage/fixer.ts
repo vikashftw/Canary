@@ -67,17 +67,37 @@ export class LiveLLMFixStrategy implements FixStrategy {
   }
 }
 
-/** Pull a diff out of a model response (strips a ```diff/```patch fence if present). */
+/**
+ * Pull a diff out of a model response. Prefers a labelled ```diff/```patch fence,
+ * then the first fenced block that actually looks like a diff (so a lead-in code
+ * block — e.g. a ```bash example — doesn't get mistaken for the patch), then the
+ * raw text. Normalizes CRLF so the on-disk patch applies cleanly.
+ */
 export function extractDiff(text: string): string {
   if (!text) return "";
-  const fence = text.match(/```(?:diff|patch)?\s*([\s\S]*?)```/i);
-  return (fence?.[1] ?? text).trim();
+  const candidates: string[] = [];
+  const labelled = text.match(/```(?:diff|patch)[^\n]*\n([\s\S]*?)```/i);
+  if (labelled?.[1] !== undefined) candidates.push(labelled[1]);
+  for (const m of text.matchAll(/```[^\n]*\n([\s\S]*?)```/g)) candidates.push(m[1] ?? "");
+  if (candidates.length === 0) candidates.push(text);
+
+  for (const c of candidates) {
+    const body = normalizeEol(c).trim();
+    if (looksLikeUnifiedDiff(body)) return body;
+  }
+  return normalizeEol(candidates[0] ?? text).trim();
 }
 
-/** Heuristic: does this look like an applicable unified diff? */
+/**
+ * Heuristic: does this look like an APPLICABLE unified diff? Requires a real hunk
+ * marker (`@@`) or a `diff --git` header — prose that merely contains stray
+ * `---`/`+++` lines is NOT a diff and must not become a Resolution's fixDiff.
+ */
 export function looksLikeUnifiedDiff(s: string): boolean {
   if (!s) return false;
-  const hasHunk = /(^|\n)@@ .* @@/.test(s) || /(^|\n)diff --git /.test(s);
-  const hasHeaders = /(^|\n)--- /.test(s) && /(^|\n)\+\+\+ /.test(s);
-  return hasHunk || hasHeaders;
+  return /(^|\n)@@[ \n]/.test(s) || /(^|\n)diff --git /.test(s);
+}
+
+function normalizeEol(s: string): string {
+  return s.replace(/\r\n?/g, "\n");
 }

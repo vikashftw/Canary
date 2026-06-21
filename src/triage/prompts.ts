@@ -89,7 +89,7 @@ the MINIMAL change that fixes it, as a unified diff.
 Rules:
 - Output a git-style unified diff: "--- a/<path>", "+++ b/<path>", and "@@" hunks.
 - Change ONLY what the root cause requires. No refactoring, no renames, no unrelated
-  edits, no new files unless strictly necessary.
+  edits. Edit existing files IN PLACE — do not create or delete files.
 - If source is provided, patch it against the EXACT lines shown (so the diff applies
   cleanly). If no source is provided, target the file named in the root cause and
   produce a best-effort diff.

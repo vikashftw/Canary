@@ -80,8 +80,21 @@ describe("extractDiff / looksLikeUnifiedDiff", () => {
   it("recognizes a unified diff and rejects prose", () => {
     expect(looksLikeUnifiedDiff(CANONICAL_DIFF)).toBe(true);
     expect(looksLikeUnifiedDiff("diff --git a/x b/x\n@@ -1 +1 @@\n-a\n+b")).toBe(true);
+    expect(looksLikeUnifiedDiff("@@ -1 +1 @@\n-a\n+b")).toBe(true); // headerless hunk
     expect(looksLikeUnifiedDiff("just some prose, no diff here")).toBe(false);
+    // prose with stray ---/+++ but NO hunk is NOT a diff (regression guard)
+    expect(looksLikeUnifiedDiff("--- step one\n+++ step two")).toBe(false);
     expect(looksLikeUnifiedDiff("")).toBe(false);
+  });
+
+  it("picks the real diff fence even when a code block precedes it", () => {
+    const out = extractDiff("Run this first:\n```bash\nnpm test\n```\nThen apply:\n```diff\n" + CANONICAL_DIFF + "```");
+    expect(out).toContain("item.price * item.qty");
+    expect(out).not.toContain("npm test");
+  });
+
+  it("finds a diff inside an unlabelled fence", () => {
+    expect(extractDiff("```\n" + CANONICAL_DIFF + "```")).toContain("@@");
   });
 });
 
@@ -103,12 +116,16 @@ test("cart total equals sum of line items", async ({ page }) => {
     expect(test.content).not.toContain("```");
   });
 
-  it("throws RegressionError on refusal or empty output", async () => {
+  it("throws RegressionError on refusal, empty, or non-test prose", async () => {
     await expect(
       generateRegressionTest(finding, "x", new FakeLLMClient(() => ({ text: "", refusal: true }))),
     ).rejects.toThrow(RegressionError);
     await expect(
       generateRegressionTest(finding, "x", new FakeLLMClient(() => "```ts\n\n```")),
+    ).rejects.toThrow(RegressionError);
+    // soft refusal / prose with no fence must NOT be written as a .spec.ts
+    await expect(
+      generateRegressionTest(finding, "x", new FakeLLMClient(() => "I can't help with that request.")),
     ).rejects.toThrow(RegressionError);
   });
 });
@@ -132,5 +149,8 @@ describe("extractCode", () => {
     expect(extractCode("```ts\nconst a=1;\n```")).toBe("const a=1;");
     expect(extractCode("const a=1;")).toBe("const a=1;");
     expect(extractCode("")).toBe("");
+  });
+  it("prefers the TS fence over a preceding non-TS fence", () => {
+    expect(extractCode("```bash\nls\n```\n```ts\nconst a=1;\n```")).toBe("const a=1;");
   });
 });

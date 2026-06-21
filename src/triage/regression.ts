@@ -49,12 +49,32 @@ export async function generateRegressionTest(
 
   const content = extractCode(res.text);
   if (!content) throw new RegressionError("LLM returned an empty regression test");
+  // Guard against a soft refusal / prose being written to disk as a .spec.ts.
+  if (!looksLikePlaywrightTest(content)) {
+    throw new RegressionError("LLM output is not a Playwright test");
+  }
   return { path: defaultRegressionTestPath(finding), content };
 }
 
-/** Pull code out of a model response (strips a ```ts/```js fence if present). */
+/**
+ * Pull code out of a model response. Prefers a labelled TS/JS fence, then any
+ * fence, then the raw text — so a lead-in ```bash block doesn't get captured
+ * instead of the test. Normalizes CRLF.
+ */
 export function extractCode(text: string): string {
   if (!text) return "";
-  const fence = text.match(/```(?:ts|tsx|typescript|js|jsx|javascript)?\s*([\s\S]*?)```/i);
-  return (fence?.[1] ?? text).trim();
+  const labelled = text.match(/```(?:ts|tsx|typescript|js|jsx|javascript)[^\n]*\n([\s\S]*?)```/i);
+  if (labelled?.[1] !== undefined) return normalizeEol(labelled[1]).trim();
+  const any = text.match(/```[^\n]*\n([\s\S]*?)```/);
+  if (any?.[1] !== undefined) return normalizeEol(any[1]).trim();
+  return normalizeEol(text).trim();
+}
+
+/** Does this look like an actual Playwright test (vs. prose / a soft refusal)? */
+function looksLikePlaywrightTest(s: string): boolean {
+  return /@playwright\/test/.test(s) || /\btest\s*\(/.test(s) || /\bexpect\s*\(/.test(s);
+}
+
+function normalizeEol(s: string): string {
+  return s.replace(/\r\n?/g, "\n");
 }
