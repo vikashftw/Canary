@@ -22,10 +22,10 @@ import { detectAnomaly } from "./detector";
 /** Rolling-window length kept per series (oldest→newest). */
 export const WINDOW = 32;
 
-/** The effective −% drop gate the detector runs with (matches DETECTOR_LABEL). */
-export const DETECTOR_GATE = 15;
+/** The effective −% gate (below the fixed healthy baseline) that flags an anomaly. */
+export const DETECTOR_GATE = 25;
 /** Accurate, judge-defensible one-line label of the detector the UI shows. */
-export const DETECTOR_LABEL = "EWMA · robust z-score (median/MAD) · −15% drop gate";
+export const DETECTOR_LABEL = "EWMA · robust z-score (median/MAD) · −25% baseline gate";
 /** EWMA smoothing factor for the AOV monitoring signal (higher = snappier). */
 const EWMA_ALPHA = 0.5;
 
@@ -117,8 +117,14 @@ export function advanceSeries(series: TrendSeries, tick: number, buggy: boolean)
   const points = [...series.points, { t: tick, value }];
   if (points.length > WINDOW) points.splice(0, points.length - WINDOW);
 
+  // Anomaly on the PRIMARY (AOV) series only. OR two signals: the robust z-score
+  // detector (median/MAD) AND a FIXED healthy-baseline gate (≥ DETECTOR_GATE% below
+  // the KNOWN baseline). The fixed gate keeps a SUSTAINED drop flagged — a pure
+  // rolling median adapts to the new low and stops alerting (the metric would read
+  // "within pattern" while far below baseline). It clears on recovery.
+  const belowBaseline = deltaPct(value, series.baseline) <= -DETECTOR_GATE;
   const anomaly = isPrimary
-    ? detectAnomaly(points.map((p) => p.value), { dropPct: DETECTOR_GATE }).anomaly
+    ? detectAnomaly(points.map((p) => p.value), { dropPct: DETECTOR_GATE }).anomaly || belowBaseline
     : false;
 
   return {

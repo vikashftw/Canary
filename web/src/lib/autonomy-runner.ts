@@ -75,6 +75,8 @@ interface Control {
    * freshly-loaded code takes over (otherwise the old closure ticks forever).
    */
   epoch: number;
+  /** Tick before which monitoring won't re-trigger (post-resolve recovery cooldown). */
+  resumeAt: number;
 }
 
 interface Singleton {
@@ -103,6 +105,7 @@ const BH: Singleton = ((
     signature: null,
     liveness: null,
     epoch: EPOCH,
+    resumeAt: 0,
   },
 });
 
@@ -161,6 +164,7 @@ export function startAutonomy(): void {
 export async function injectAnomaly(): Promise<void> {
   startAutonomy(); // ensure the loop is live even if inject is the first call
   BH.control.buggy = true;
+  BH.control.resumeAt = 0; // an explicit inject overrides any post-resolve cooldown
   try {
     const cart = await import("@/app/api/checkout/_cart");
     cart.setBugEnabled(true); // REAL: flips the cart compute to the buggy branch
@@ -195,6 +199,7 @@ export function resetAutonomy(): void {
   BH.control.finding = null;
   BH.control.signature = null;
   BH.control.liveness = null;
+  BH.control.resumeAt = 0;
   try {
     // Best-effort: disable the bug + clear the scenario cart synchronously where
     // possible. Dynamic import is async, so fire-and-forget.
@@ -266,12 +271,12 @@ async function tick(): Promise<void> {
 // --- monitoring: advance trends; detect out-of-pattern movement ------------
 function phaseMonitoring(): void {
   BH.state.trends = advanceTrends(BH.state.trends, BH.state.tick, BH.control.buggy);
-  if (anyAnomaly(BH.state.trends)) {
+  if (BH.state.tick >= BH.control.resumeAt && anyAnomaly(BH.state.trends)) {
     setPhase("anomaly");
     pushActivity(
       "anomaly",
       `Revenue/checkout out of pattern (${primaryDelta()}%)`,
-      `AOV $${currentPrimary()} vs baseline $${REVENUE_BASELINE} — robust z-score tripped the −15% gate`,
+      `AOV $${currentPrimary()} vs baseline $${REVENUE_BASELINE} — past the −25% baseline gate`,
       "clay",
     );
     return;
@@ -505,6 +510,7 @@ async function phaseResolved(): Promise<void> {
     BH.control.buggy = false;
     BH.state.trends = advanceTrends(BH.state.trends, BH.state.tick, false);
     if (BH.state.exploration) BH.state.exploration.active = false; // walk complete
+    BH.control.resumeAt = BH.state.tick + 6; // cooldown: let AOV recover before re-arming
 
     pushActivity(
       "resolved",

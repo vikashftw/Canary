@@ -43,8 +43,9 @@ describe("Case-2 traffic generator", () => {
   });
 
   // (b) BUG EFFECT — bug-on AOV is measurably LOWER than bug-off, every tick,
-  // and the average dip across many ticks sits in the realistic ~12-25% band
-  // (a partial drop, NOT a 50% cliff).
+  // and the average dip across many ticks craters AOV ~54% (team-seats product:
+  // most orders are multi-quantity, so charging one seat regardless of qty
+  // roughly halves revenue/checkout).
   it("bug-on AOV is lower than bug-off AOV on every sampled tick", () => {
     for (let tick = 0; tick < 40; tick++) {
       const off = simulateTraffic(tick, false);
@@ -56,7 +57,7 @@ describe("Case-2 traffic generator", () => {
     }
   });
 
-  it("mean AOV dip across many ticks is a realistic partial drop (~12-25%)", () => {
+  it("mean AOV dip across many ticks craters AOV (~45-62%, team-seats)", () => {
     const N = 400;
     let sumOff = 0;
     let sumOn = 0;
@@ -68,9 +69,9 @@ describe("Case-2 traffic generator", () => {
     const meanOn = sumOn / N;
     const dipPct = (1 - meanOn / meanOff) * 100;
 
-    // Clearly NOT a 50% cliff, and a clear, credible margin below baseline.
-    expect(dipPct).toBeGreaterThan(12);
-    expect(dipPct).toBeLessThan(25);
+    // Team-seats product: most orders multi-quantity, so the bug ~halves AOV.
+    expect(dipPct).toBeGreaterThan(45);
+    expect(dipPct).toBeLessThan(62);
   });
 
   // (c) BASELINE — the steady bug-off AOV. Per-window AOV is noisy (30-60

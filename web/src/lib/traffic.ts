@@ -19,8 +19,8 @@
 //   is correct; only the rolled-up order total is wrong, and ONLY when a line's
 //   qty > 1. So the discrepancy is silent and quantity-dependent. Below, the same
 //   silent rule is applied: when `buggy`, a multi-qty line contributes unitPrice
-//   exactly once. Because most orders are qty 1, the AOV dip is a realistic
-//   partial drop (~12–25%), NOT a clean 50% cliff.
+//   exactly once. It's a TEAM-SEATS product, so MOST orders are multi-quantity,
+//   and the bug (charging one seat regardless of qty) craters AOV ~54%.
 
 // ---------------------------------------------------------------------------
 // Catalog — HARDCODED. Keep in sync with _cart CATALOG
@@ -86,30 +86,28 @@ export interface TrafficWindow {
 }
 
 // ---------------------------------------------------------------------------
-// Quantity distribution — REALISTIC, deliberately NOT skewed to qty 2.
-// Most lines are qty 1; a minority are qty 2–3:
-//   qty 1 ~75%, qty 2 ~22%, qty 3 ~3%  →  ~25% multi-qty overall (a clear
-//   minority), with qty 3 genuinely rare. (Codex guardrail: don't make
-//   everything qty 2.)
+// Quantity distribution — a TEAM-SEATS product, so a checkout is a team buying N
+// seats of a plan and MOST orders are multi-quantity:
+//   qty 1 ~25%, qty 2 ~40%, qty 3 ~25%, qty 4 ~10%  ⇒  E[qty] ≈ 2.2.
 //
-// WHY THIS SHAPE → a credible (not fake-cliff) dip. The bug only loses revenue
-// on multi-qty lines, and unitPrice is independent of qty, so:
+// WHY → the bug loses revenue on EVERY multi-qty line, and unitPrice is independent
+// of qty, so:
 //   dip = Σ unitPrice·(qty−1) / Σ unitPrice·qty = 1 − 1/E[qty].
-// Here E[qty] = 1·0.75 + 2·0.22 + 3·0.03 = 1.28 ⇒ dip ≈ 1 − 1/1.28 ≈ 22%.
-// That lands inside the realistic ~12–25% band — a partial drop, NOT a 50%
-// cliff (which is what you'd get only if EVERY line were multi-qty).
+// Here 1 − 1/2.2 ≈ 0.54 ⇒ revenue/checkout craters ~54%. Dramatic AND plausible:
+// for a seats product, charging one seat regardless of quantity ~halves revenue.
 // ---------------------------------------------------------------------------
 function pickQuantity(r: number): number {
-  if (r < 0.75) return 1; // ~75% single
-  if (r < 0.97) return 2; // ~22% double
-  return 3; // ~3% triple
+  if (r < 0.25) return 1; // ~25% single seat
+  if (r < 0.65) return 2; // ~40% two seats
+  if (r < 0.9) return 3; // ~25% three seats
+  return 4; // ~10% four seats
 }
 
 /**
  * Simulate one window of checkout traffic and roll it up.
  *
- * Per window: ~30–60 orders. Each order has 1–3 line items drawn from the
- * catalog, each line a realistic quantity (mostly 1). The order total is summed
+ * Per window: ~30–60 orders. Each order is a team buying N seats of one plan (one
+ * catalog line, qty from the team-seats distribution). The order total is summed
  * the way the app computes it:
  *   • correct (buggy=false): Σ unitPrice × qty   (matches per-line math)
  *   • buggy  (buggy=true):   multi-qty lines contribute unitPrice ONCE — the real
@@ -124,7 +122,7 @@ export function simulateTraffic(tick: number, buggy: boolean): TrafficWindow {
   let revenue = 0;
 
   for (let o = 0; o < orders; o++) {
-    const lineCount = intInRange(rng(), 1, 3); // 1–3 line items per order
+    const lineCount = 1; // one product/order — a team buys N seats of one plan
     let orderTotal = 0;
 
     for (let l = 0; l < lineCount; l++) {
@@ -159,9 +157,9 @@ export function simulateTraffic(tick: number, buggy: boolean): TrafficWindow {
 // bug-off window sits within a small band of this value.
 //
 // Analytic sanity check: E[order] = E[lines] · E[unitPrice] · E[qty].
-//   E[lines] = 2 (uniform 1..3); E[unitPrice] = (26+29+5)/3 = 20;
-//   E[qty] = 1·0.7 + 2·0.2 + 3·0.1 = 1.4  ⇒  E[order] = 2·20·1.4 = 56.
-// AOV = E[order] (revenue/orders) ⇒ ~$56, which the empirical sweep matches.
+//   E[lines] = 1 (one product/order); E[unitPrice] = (26+29+5)/3 = 20;
+//   E[qty] = 1·.25 + 2·.40 + 3·.25 + 4·.10 = 2.2  ⇒  E[order] = 1·20·2.2 = 44.
+// AOV = E[order] (revenue/orders) ⇒ ~$44, which the empirical sweep matches.
 // ---------------------------------------------------------------------------
 function computeBaselineAov(sweepTicks: number): number {
   let sum = 0;
