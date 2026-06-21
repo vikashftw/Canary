@@ -10,7 +10,15 @@ function opTone(op: string) {
   return "bg-muted";
 }
 
-export function TracePanel({ trace }: { trace: Trace }) {
+export function TracePanel({
+  trace,
+  traceUrl,
+}: {
+  trace: Trace;
+  /** Deep-link to the REAL Sentry trace (Rec 3). Renders the "Open in Sentry"
+   *  affordance ONLY when present — i.e. for a live trace, never the fixture. */
+  traceUrl?: string | null;
+}) {
   const total = trace.spans.length
     ? Math.max(...trace.spans.map((s) => s.endTimestamp)) -
       Math.min(...trace.spans.map((s) => s.startTimestamp))
@@ -25,6 +33,8 @@ export function TracePanel({ trace }: { trace: Trace }) {
         <Badge tone="violet">traceId</Badge>
         <Code>{trace.traceId}</Code>
         <Badge tone="neutral">{trace.errors.length} errors</Badge>
+        {/* Real-trace deep-link (Rec 3): only rendered for a live Sentry pull. */}
+        {traceUrl && <OpenInSentry href={traceUrl} />}
         <span className="ml-auto font-mono text-[11px] text-muted">
           {Math.round(total * 1000)}ms total
         </span>
@@ -97,5 +107,29 @@ export function TracePanel({ trace }: { trace: Trace }) {
         evidence of the silent bug.
       </p>
     </Panel>
+  );
+}
+
+/** "Open in Sentry" deep-link to the real trace waterfall (live traces only). */
+function OpenInSentry({ href }: { href: string }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      title="Open this trace in Sentry"
+      className="inline-flex items-center gap-1.5 rounded-full border border-violet/50 bg-violet/10 px-2.5 py-1 font-mono text-[11px] font-medium text-violet transition-colors hover:border-violet hover:bg-violet/20"
+    >
+      Open in Sentry
+      <svg viewBox="0 0 16 16" className="h-3 w-3" fill="none" aria-hidden>
+        <path
+          d="M6 3h7v7M13 3 7 9M9 4H4a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V7"
+          stroke="currentColor"
+          strokeWidth="1.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </a>
   );
 }

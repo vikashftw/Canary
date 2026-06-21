@@ -344,12 +344,16 @@ export function mapSentryIssues(raw: unknown): MemoryRecord[] {
     if (typeof item !== "object" || item === null) continue;
     const i = item as Record<string, unknown>;
     const tags = readTagMap(i);
+    // BUG-2: a re-opened issue is `status:"unresolved"` with `substatus:"regressed"`
+    // in Sentry v10 — `status` is NEVER "regressed". Read substatus for the
+    // regression signal, then fall back to status for resolved/unresolved.
     const status = String(i.status ?? "unresolved");
+    const substatus = String(i.substatus ?? "");
     const issueState: IssueState =
-      status === "resolved"
-        ? "resolved"
-        : status === "regressed" || status === "reprocessing"
-          ? "regressed"
+      substatus === "regressed"
+        ? "regressed"
+        : status === "resolved"
+          ? "resolved"
           : "unresolved";
     out.push({
       findingId: tags.findingId ?? "",
