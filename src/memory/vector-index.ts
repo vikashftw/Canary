@@ -16,7 +16,7 @@
  *    fields alongside the vector. Live behind `REDIS_URL`.
  */
 
-import { type RedisLike, toFloat32Buffer, tryConnectRedis } from "./redis-client";
+import { type RedisLike, toFloat32Buffer, sharedRedis } from "./redis-client";
 import { EMBED_DIM } from "./embedder";
 
 /** The pointer payload + vector stored per finding. NO canonical data. */
@@ -313,7 +313,8 @@ export async function createVectorIndex(
   }
   if (env.REDIS_URL !== undefined) {
     const url = env.REDIS_URL || "redis://localhost:6379";
-    const client = await tryConnectRedis(url, opts.timeoutMs);
+    // Pooled, shared client (same as createSeenStore) — no per-call leak.
+    const client = await sharedRedis(url, opts.timeoutMs);
     if (client) {
       return new RedisVectorIndex({
         redis: client as unknown as RedisLike,
