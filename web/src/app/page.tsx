@@ -12,6 +12,7 @@
 // on first paint; the run then drives every panel live.
 import { finding, resolution, trace } from "@/lib/demo-data";
 import { RunController } from "./_components/RunController";
+import { LiveAgentPanel } from "./_components/LiveAgentPanel";
 
 export default function Dashboard() {
   return (
@@ -49,6 +50,11 @@ export default function Dashboard() {
 
         {/* Hero stats + the loop + detail panels are all live-driven below. */}
       </header>
+
+      {/* ── Live Stagehand agent + Browserbase live view ─────────────────── */}
+      <section className="mt-10">
+        <LiveAgentPanel />
+      </section>
 
       {/* ── Live, run-driven loop + detail grid ──────────────────────────── */}
       <RunController seed={{ finding, resolution, trace }} />
