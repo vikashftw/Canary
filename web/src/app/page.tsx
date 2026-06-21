@@ -8,8 +8,8 @@
 // Browserbase live view (via /api/agent/*) slots into the browser frame when a
 // tunnel is configured — see useDashboardRun's live seam. Legacy components
 // (RunController, LiveAgentPanel, TracePanel…) remain on disk for reference.
-import { Dashboard } from "./_components/redesign/Dashboard";
+import { TabbedDashboard } from "./_components/redesign/TabbedDashboard";
 
 export default function Page() {
-  return <Dashboard />;
+  return <TabbedDashboard />;
 }

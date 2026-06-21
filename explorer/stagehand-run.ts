@@ -20,6 +20,12 @@ import { writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { createReasoningLog } from "./sentry-breadcrumbs.js";
+import {
+  installCursor,
+  cursorGlide,
+  cursorClickFx,
+  cursorPointAndClick,
+} from "./cursor.js";
 
 // TYPE-ONLY import — we never edit or redefine the frozen contract.
 import type { Finding } from "../src/contracts/finding";
@@ -258,12 +264,20 @@ async function main(): Promise<void> {
     // V3 waitForSelector uses `timeout` (ms), confirmed in page.d.ts.
     await page.waitForSelector("[data-testid=reset]", { timeout: 20_000 });
 
+    // Inject the synthetic mouse cursor into the recorded page so every click is
+    // visible (clean glide + ripple) in the live view and the replay. Purely
+    // cosmetic and fully best-effort — see explorer/cursor.ts.
+    await installCursor(page);
+
     // --- Agent actions with reasoning breadcrumbs ---
     // Prefer Stagehand act() for the "wow" factor; deterministic fallback on
     // failure so the oracle always runs regardless of LLM quirks.
 
     // 1. Reset the cart.
     reasoning.action("reset cart to empty");
+    // Cursor glides to the (known) Reset control so the travel is visible no
+    // matter how the LLM resolves the element; the ripple fires once it clicks.
+    await cursorGlide(page, '[data-testid="reset"]');
     try {
       const [resetAction] = await stagehand.observe(
         "find the Reset button that clears the cart",
@@ -274,15 +288,12 @@ async function main(): Promise<void> {
         // observe found nothing — try a direct instruction
         await stagehand.act("click the Reset button");
       }
+      await cursorClickFx(page);
     } catch {
-      // LLM act failed — fall back to deterministic Playwright-style click.
+      // LLM act failed — fall back to deterministic click WITH the visible
+      // glide + ripple + real DOM click in one step.
       console.warn("[agent] stagehand.act reset failed, falling back to direct click");
-      await page.evaluate(() => {
-        const el = document.querySelector(
-          '[data-testid="reset"]',
-        ) as HTMLElement | null;
-        if (el) el.click();
-      });
+      await cursorPointAndClick(page, '[data-testid="reset"]', true);
     }
     // Wait for cart-total to be present (reset complete).
     await page.waitForSelector("[data-testid=cart-total]", { timeout: 10_000 });
@@ -290,6 +301,7 @@ async function main(): Promise<void> {
     // 2. Add Team Seat twice.
     reasoning.action("add Team Seat x2 (qty -> 2)");
     for (let i = 0; i < 2; i++) {
+      await cursorGlide(page, '[data-testid="add-p1"]');
       try {
         const [addAction] = await stagehand.observe(
           "find the Add to cart button for the Team Seat plan",
@@ -301,19 +313,15 @@ async function main(): Promise<void> {
             "click the Add to cart button for the Team Seat plan",
           );
         }
+        await cursorClickFx(page);
       } catch {
-        // LLM act failed — deterministic fallback.
+        // LLM act failed — deterministic fallback with the visible glide+click.
         console.warn(
           "[agent] stagehand.act add-p1 failed (iteration " +
             (i + 1) +
             "), falling back to direct click",
         );
-        await page.evaluate(() => {
-          const el = document.querySelector(
-            '[data-testid="add-p1"]',
-          ) as HTMLElement | null;
-          if (el) el.click();
-        });
+        await cursorPointAndClick(page, '[data-testid="add-p1"]', true);
       }
     }
 

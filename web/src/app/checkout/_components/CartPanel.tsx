@@ -35,11 +35,11 @@ export function CartPanel({
       {/* Line items */}
       <div className="flex-1">
         {isEmpty ? (
-          <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-panel-2/40 px-4 py-10 text-center">
+          <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-panel-2 px-4 py-10 text-center">
             <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted">
               {loading ? "loading cart…" : "cart empty"}
             </span>
-            <span className="text-[12px] text-muted/70">
+            <span className="text-[12px] text-muted">
               Add a plan to start an order.
             </span>
           </div>
@@ -54,21 +54,21 @@ export function CartPanel({
                 <div className="min-w-0 flex-1">
                   <div
                     data-testid="line-name"
-                    className="truncate text-[14px] text-foreground"
+                    className="truncate text-[14px] font-medium text-foreground"
                   >
                     {line.name}
                   </div>
                   <div className="mt-0.5 flex items-center gap-2 font-mono text-[11px] text-muted">
                     <span>${line.unitPrice}</span>
-                    <span className="opacity-50">×</span>
-                    <span data-testid="line-qty" className="text-foreground/70">
+                    <span>×</span>
+                    <span data-testid="line-qty" className="text-foreground">
                       {line.qty}
                     </span>
                   </div>
                 </div>
                 <div
                   data-testid="line-total"
-                  className="shrink-0 font-mono text-[14px] tabular-nums text-foreground"
+                  className="shrink-0 font-mono text-[14px] font-semibold tabular-nums text-foreground"
                 >
                   ${line.lineTotal}
                 </div>
@@ -106,7 +106,7 @@ export function CartPanel({
           <button
             type="button"
             disabled
-            className="flex-1 cursor-not-allowed rounded-lg border border-border bg-panel-2 px-3 py-2.5 font-mono text-[12px] font-medium text-foreground/60"
+            className="flex-1 cursor-not-allowed rounded-lg border border-border bg-panel-2 px-3 py-2.5 font-mono text-[12px] font-medium text-muted"
             title="Demo surface — checkout is not wired to a payment processor"
           >
             Checkout
@@ -123,8 +123,8 @@ export function CartPanel({
         </div>
 
         <p className="mt-3 flex items-center gap-1.5 text-[11px] leading-snug text-muted">
-          <Badge tone="amber">silent-bug surface</Badge>
-          <span className="text-muted/80">
+          <Badge tone="crimson">silent-bug surface</Badge>
+          <span className="text-muted">
             total is server-computed
           </span>
         </p>

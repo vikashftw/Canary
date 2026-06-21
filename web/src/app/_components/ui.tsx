@@ -2,7 +2,7 @@
 // client JS) — everything here is static, driven by typed demo data.
 import type { ReactNode } from "react";
 
-/** A bordered console panel with an optional eyebrow label + accent. */
+/** A bordered panel with an optional eyebrow label + accent dot. Clay-monochrome. */
 export function Panel({
   label,
   accent,
@@ -14,19 +14,17 @@ export function Panel({
   children: ReactNode;
   className?: string;
 }) {
+  // clay = attention/brand (crimson/violet/amber all map to clay in light palette)
+  // green = verified/healthy
   const dot =
-    accent === "crimson"
-      ? "bg-accent"
-      : accent === "emerald"
-        ? "bg-emerald"
-        : accent === "violet"
-          ? "bg-violet"
-          : accent === "amber"
-            ? "bg-amber"
-            : "bg-muted";
+    accent === "emerald"
+      ? "bg-emerald"
+      : accent === "neutral"
+        ? "bg-muted"
+        : "bg-accent"; /* clay for crimson / violet / amber */
   return (
     <section
-      className={`rounded-xl border border-border bg-panel/80 backdrop-blur-sm shadow-[0_1px_0_0_rgba(255,255,255,0.03)_inset] ${className}`}
+      className={`rounded-xl border border-border bg-panel ${className}`}
     >
       {label && (
         <header className="flex items-center gap-2 border-b border-border px-5 py-3">
@@ -41,7 +39,7 @@ export function Panel({
   );
 }
 
-/** A pill badge. */
+/** A pill badge. Clay-monochrome: clay=attention, green=verified, muted=neutral. */
 export function Badge({
   tone = "neutral",
   children,
@@ -49,11 +47,12 @@ export function Badge({
   tone?: "emerald" | "crimson" | "violet" | "amber" | "neutral";
   children: ReactNode;
 }) {
+  // In the light clay palette: crimson/violet/amber all collapse to clay (accent).
   const tones: Record<string, string> = {
     emerald: "border-emerald/30 bg-emerald/10 text-emerald",
     crimson: "border-accent/30 bg-accent/10 text-accent",
-    violet: "border-violet/30 bg-violet/10 text-violet",
-    amber: "border-amber/30 bg-amber/10 text-amber",
+    violet: "border-accent/30 bg-accent/10 text-accent",
+    amber:   "border-accent/30 bg-accent/10 text-accent",
     neutral: "border-border bg-panel-2 text-muted",
   };
   return (
@@ -65,7 +64,7 @@ export function Badge({
   );
 }
 
-/** A headline stat chip for the hero. */
+/** A headline stat chip for the hero. Clay-monochrome. */
 export function Stat({
   value,
   label,
@@ -75,14 +74,15 @@ export function Stat({
   label: string;
   tone?: "emerald" | "crimson" | "violet" | "neutral";
 }) {
+  // violet → clay (accent) in the light palette
   const valueTone: Record<string, string> = {
     emerald: "text-emerald",
     crimson: "text-accent",
-    violet: "text-violet",
+    violet:  "text-accent",
     neutral: "text-foreground",
   };
   return (
-    <div className="rounded-lg border border-border bg-panel-2/60 px-4 py-3">
+    <div className="rounded-lg border border-border bg-panel-2 px-4 py-3">
       <div className={`text-2xl font-semibold tabular-nums ${valueTone[tone]}`}>
         {value}
       </div>
@@ -96,7 +96,7 @@ export function Stat({
 /** Inline mono code chip. */
 export function Code({ children }: { children: ReactNode }) {
   return (
-    <code className="rounded bg-panel-2 px-1.5 py-0.5 font-mono text-[12px] text-foreground/90">
+    <code className="rounded border border-border bg-panel-2 px-1.5 py-0.5 font-mono text-[12px] text-foreground">
       {children}
     </code>
   );
