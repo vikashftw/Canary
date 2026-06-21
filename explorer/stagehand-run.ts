@@ -42,14 +42,54 @@ function requireEnv(name: string): string {
   return val;
 }
 
-// One of ANTHROPIC_API_KEY or OPENAI_API_KEY must be present for the LLM.
-const anthropicKey = process.env.ANTHROPIC_API_KEY;
-const openaiKey = process.env.OPENAI_API_KEY;
-if (!anthropicKey && !openaiKey) {
+// ---- LLM model + key (provider-agnostic) ------------------------------------
+// Stagehand routes by the "provider/model" prefix. Choose the model via the
+// STAGEHAND_MODEL env var; default to the cheapest strong DOM model we have a
+// key for. Cheapest: google/gemini-2.5-flash (free Google AI-Studio tier).
+// Alternatives: openai/gpt-4o-mini, anthropic/claude-haiku-4-5 (or -sonnet-4-6).
+function keyForProvider(provider: string): string | undefined {
+  const e = process.env;
+  switch (provider) {
+    case "anthropic":
+      return e.ANTHROPIC_API_KEY;
+    case "openai":
+      return e.OPENAI_API_KEY;
+    case "google":
+      return (
+        e.GEMINI_API_KEY ?? e.GOOGLE_API_KEY ?? e.GOOGLE_GENERATIVE_AI_API_KEY
+      );
+    case "groq":
+      return e.GROQ_API_KEY;
+    case "cerebras":
+      return e.CEREBRAS_API_KEY;
+    default:
+      return undefined;
+  }
+}
+
+function defaultModel(): string {
+  const e = process.env;
+  if (e.GEMINI_API_KEY ?? e.GOOGLE_API_KEY ?? e.GOOGLE_GENERATIVE_AI_API_KEY)
+    return "google/gemini-2.5-flash";
+  if (e.OPENAI_API_KEY) return "openai/gpt-4o-mini";
+  if (e.ANTHROPIC_API_KEY) return "anthropic/claude-sonnet-4-6";
+  return "google/gemini-2.5-flash"; // fails the key check below with guidance
+}
+
+const STAGEHAND_MODEL = process.env.STAGEHAND_MODEL ?? defaultModel();
+const MODEL_PROVIDER = STAGEHAND_MODEL.includes("/")
+  ? STAGEHAND_MODEL.slice(0, STAGEHAND_MODEL.indexOf("/"))
+  : "openai";
+const LLM_KEY = keyForProvider(MODEL_PROVIDER);
+if (!LLM_KEY) {
   console.error(
-    "[agent] FATAL: neither ANTHROPIC_API_KEY nor OPENAI_API_KEY is set. " +
-      "At least one is required for Stagehand's LLM actions. Add the key to " +
-      "21/.env or export it.",
+    "[agent] FATAL: no API key for model '" +
+      STAGEHAND_MODEL +
+      "' (provider '" +
+      MODEL_PROVIDER +
+      "'). Set the matching key in 21/.env — GEMINI_API_KEY (google), " +
+      "OPENAI_API_KEY (openai), or ANTHROPIC_API_KEY (anthropic) — or pick a " +
+      "model with STAGEHAND_MODEL=google/gemini-2.5-flash (free AI-Studio tier).",
   );
   process.exit(1);
 }
@@ -99,6 +139,7 @@ async function main(): Promise<void> {
     "[agent] invariant: cart total === sum(line item lineTotals)",
   );
   console.log("[agent] target: " + APP_URL + "/checkout");
+  console.log("[agent] model: " + STAGEHAND_MODEL);
 
   if (isLocalHost(APP_URL)) {
     console.warn(
@@ -117,25 +158,9 @@ async function main(): Promise<void> {
   const reasoning = await createReasoningLog(process.env);
   reasoning.expect("cart total === sum(line item lineTotals)");
 
-  // Pick the model string. Prefer Anthropic claude-sonnet-4-6 when the key is
-  // present; fall back to OpenAI gpt-4o if only OPENAI_API_KEY is set.
-  // Confirmed from the Stagehand v3 type defs: the top-level field is `model`
-  // (type ModelConfiguration = AvailableModel | { modelName: AvailableModel; apiKey?: string; ... }).
-  // When passing a plain string it must match AvailableModel (which is open-ended
-  // via `| string`), and the SDK auto-loads the matching env var for its key.
-  // We use the object form to pass apiKey explicitly and avoid relying on
-  // the SDK's own env-var sniffing layer (which looks for ANTHROPIC_API_KEY
-  // anyway, but being explicit is safer in a multi-key environment).
-  const modelConfig =
-    anthropicKey !== undefined
-      ? ({
-          modelName: "anthropic/claude-sonnet-4-6" as const,
-          apiKey: anthropicKey,
-        } as const)
-      : ({
-          modelName: "gpt-4o" as const,
-          apiKey: openaiKey ?? "",
-        } as const);
+  // ModelConfiguration object form: the model + its provider key, both resolved
+  // above from STAGEHAND_MODEL's "provider/model" prefix.
+  const modelConfig = { modelName: STAGEHAND_MODEL, apiKey: LLM_KEY };
 
   // Lazy import so `tsc --noEmit` (which runs offline) doesn't need the module
   // to be reachable at type-check time — only at runtime.
