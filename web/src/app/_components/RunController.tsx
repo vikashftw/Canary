@@ -125,6 +125,9 @@ export function RunController({ seed }: { seed: RunSeed }) {
   const resolution = run?.resolution ?? seed.resolution;
   const finding = run?.finding ?? seed.finding;
   const trace = run?.trace ?? seed.trace;
+  // "Open in Sentry" deep-link — only set when the run pulled a REAL live trace
+  // (the seeded idle preview has none, so no link shows on a fixture trace).
+  const traceUrl = run?.traceUrl ?? null;
   const regressionFlagged = run?.regressionFlagged ?? false;
 
   const steps = stepsForRun(phaseIndex, { regressionFlagged });
@@ -220,7 +223,7 @@ export function RunController({ seed }: { seed: RunSeed }) {
 
         {/* Sentry trace waterfall */}
         <Reveal shown={idle || showTrace} dim={idle}>
-          <TracePanel trace={trace} />
+          <TracePanel trace={trace} traceUrl={traceUrl} />
         </Reveal>
 
         {/* Root cause + fix diff */}

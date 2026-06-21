@@ -29,6 +29,8 @@ export interface RunLiveness {
   seen: "redis" | "memory";
   source: "engine" | "cached-fallback";
   duplicate?: boolean;
+  /** "sentry" => Finding filed as a real Sentry issue; "fake" => in-memory store. */
+  memory?: "sentry" | "fake";
 }
 
 /** The payload `POST /api/run` returns — the client state machine drives off it. */
@@ -37,6 +39,11 @@ export interface RunPayload {
   finding: Finding;
   resolution: Resolution;
   trace: Trace;
+  /**
+   * Deep-link to the REAL Sentry trace waterfall (Rec 3). Present only when the
+   * trace was a live Sentry pull; null/absent for the fixture trace.
+   */
+  traceUrl?: string | null;
   phases: PhaseSpec[];
   regressionFlagged: boolean;
   /** Present from the real seam: how the Finding was sourced. */
