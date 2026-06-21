@@ -93,6 +93,15 @@ describe("judge()", () => {
     expect(j.confidence).toBe(1); // clamped from 4.2
   });
 
+  it("caps confidence when a confirmed bug has no root cause", async () => {
+    const llm = new FakeLLMClient(() =>
+      JSON.stringify({ confirmed: true, confidence: 0.99, rootCause: "  ", reasoning: "vague" }),
+    );
+    const j = await judge(seedFinding, null, llm);
+    expect(j.confirmed).toBe(true);
+    expect(j.confidence).toBeLessThanOrEqual(0.4);
+  });
+
   it("throws JudgeError on an LLM refusal", async () => {
     const llm = new FakeLLMClient(() => ({ text: "", refusal: true, stopReason: "refusal" }));
     await expect(judge(seedFinding, null, llm)).rejects.toThrow(JudgeError);
@@ -109,6 +118,10 @@ describe("parseJsonObject", () => {
     expect(parseJsonObject('{"a":1}')).toEqual({ a: 1 });
     expect(parseJsonObject("```json\n{\"a\":1}\n```")).toEqual({ a: 1 });
     expect(parseJsonObject('Here you go: {"a":1} — done')).toEqual({ a: 1 });
+  });
+  it("handles nested braces with trailing prose and string-literal braces", () => {
+    expect(parseJsonObject('Here: {"a":{"b":1}} then {junk')).toEqual({ a: { b: 1 } });
+    expect(parseJsonObject('{"s":"a } b","n":2} trailing')).toEqual({ s: "a } b", n: 2 });
   });
   it("returns null for non-objects and junk", () => {
     expect(parseJsonObject("")).toBeNull();

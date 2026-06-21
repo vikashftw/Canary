@@ -68,11 +68,18 @@ export async function judge(
   if (!parsed) throw new JudgeError(`judge returned unparseable output: ${res.text.slice(0, 200)}`);
 
   const confirmed = parsed.confirmed === true;
+  const rootCause = typeof parsed.rootCause === "string" ? parsed.rootCause : "";
+  let confidence = clamp01(typeof parsed.confidence === "number" ? parsed.confidence : 0);
+  // A confirmed bug with no stated cause is a weak/incoherent judgment — cap
+  // confidence so the engine's threshold routes it to the cached fix or human
+  // review rather than handing the fixer an empty root cause.
+  if (confirmed && rootCause.trim() === "") confidence = Math.min(confidence, 0.4);
+
   return {
     confirmed,
     isFalsePositive: !confirmed,
-    confidence: clamp01(typeof parsed.confidence === "number" ? parsed.confidence : 0),
-    rootCause: typeof parsed.rootCause === "string" ? parsed.rootCause : "",
+    confidence,
+    rootCause,
     reasoning: typeof parsed.reasoning === "string" ? parsed.reasoning : "",
   };
 }
@@ -100,11 +107,30 @@ export function parseJsonObject(text: string): Record<string, unknown> | null {
   const direct = tryParse(candidate);
   if (direct) return direct;
 
-  // 3) Slice from the first "{" to the last "}".
-  const start = candidate.indexOf("{");
-  const end = candidate.lastIndexOf("}");
-  if (start !== -1 && end > start) {
-    return tryParse(candidate.slice(start, end + 1));
+  // 3) Scan for the first *balanced* {...} object (handles nested braces and
+  //    trailing prose, which a naive first-{/last-} slice would mangle).
+  const sliced = extractFirstJsonObject(candidate);
+  return sliced ? tryParse(sliced) : null;
+}
+
+/** Return the first brace-balanced object substring, respecting string literals. */
+function extractFirstJsonObject(s: string): string | null {
+  const start = s.indexOf("{");
+  if (start === -1) return null;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < s.length; i++) {
+    const ch = s.charAt(i);
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === "{") depth++;
+    else if (ch === "}" && --depth === 0) return s.slice(start, i + 1);
   }
   return null;
 }
