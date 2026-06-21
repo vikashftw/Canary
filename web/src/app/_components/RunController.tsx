@@ -31,6 +31,7 @@ import { Panel, Badge, Stat, Code } from "./ui";
 import { LoopStepper } from "./LoopStepper";
 import { TracePanel } from "./TracePanel";
 import { DiffView } from "./DiffView";
+import { MemoryPanel } from "./MemoryPanel";
 
 export interface RunSeed {
   finding: Finding;
@@ -276,6 +277,13 @@ export function RunController({ seed }: { seed: RunSeed }) {
               />
             </div>
           </Panel>
+        </Reveal>
+      </section>
+
+      {/* ── The regression beat: Sentry issue-state timeline (full width) ──── */}
+      <section className="mt-8">
+        <Reveal shown={idle || showTest} dim={idle}>
+          <MemoryPanel active={showTest} />
         </Reveal>
       </section>
     </>
