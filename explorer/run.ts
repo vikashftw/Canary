@@ -15,6 +15,7 @@ import { writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { getBrowser } from "./browser.js";
+import { createReasoningLog } from "./sentry-breadcrumbs.js";
 
 // TYPE-ONLY import — we never edit or redefine the frozen contract, we just
 // construct a plain object that conforms to it.
@@ -45,6 +46,12 @@ async function main(): Promise<void> {
   );
   console.log("[explorer] target: " + APP_URL + "/checkout");
 
+  // Reasoning breadcrumbs: the oracle's expect->act->observe trail, recorded
+  // INSIDE the Sentry event (buffers + echoes when SENTRY_DSN is unset).
+  // Purely additive — never alters the explorer's control flow or the Finding.
+  const reasoning = await createReasoningLog(process.env);
+  reasoning.expect("cart total === sum(line item lineTotals)");
+
   const browser = await getBrowser();
   // connectOverCDP (Browserbase) returns a browser that may already have a
   // default context; newContext() works for both modes.
@@ -56,11 +63,13 @@ async function main(): Promise<void> {
     await page.goto(APP_URL + "/checkout", { waitUntil: "networkidle" });
 
     await page.click("[data-testid=reset]");
+    reasoning.action("reset cart to empty");
     // Cart should be empty after reset before we add.
     await page.waitForSelector("[data-testid=cart-total]");
 
     await page.click("[data-testid=add-p1]");
     await page.click("[data-testid=add-p1]");
+    reasoning.action("add Team Seat x2 (qty -> 2)");
 
     // Wait for the cart to re-render: p1 line present with qty 2.
     await page.waitForFunction(() => {
@@ -92,14 +101,37 @@ async function main(): Promise<void> {
         (traceId ?? "<none>"),
     );
 
+    reasoning.observed(
+      "cart.total = $" +
+        observedTotal +
+        " (sum of lineTotals = $" +
+        expectedTotal +
+        ")",
+      { expectedTotal, observedTotal, traceId: traceId ?? null },
+    );
+
     if (expectedTotal === observedTotal) {
       console.log(
         "[explorer] INVARIANT HOLDS: cart total === sum(lineTotals). No Finding emitted.",
       );
+      reasoning.ok("invariant holds: cart total === sum(lineTotals)");
+      reasoning.conclude(
+        "Bloodhound: checkout invariant holds (no silent bug)",
+        false,
+      );
+      await reasoning.flush();
       return;
     }
 
     // --- Violation: build evidence + a Finding, file it. ---
+    reasoning.mismatch(
+      "cart.total ($" +
+        observedTotal +
+        ") != sum(lineTotals) ($" +
+        expectedTotal +
+        ") — silent bug",
+      { expectedTotal, observedTotal },
+    );
     const id = "find_" + crypto.randomUUID();
     const screenshotRel = "explorer/artifacts/" + id + ".png";
     const screenshotAbs = path.join(HERE, "artifacts", id + ".png");
@@ -158,6 +190,13 @@ async function main(): Promise<void> {
     const findingPath = path.join(HERE, "findings", id + ".json");
     await writeFile(findingPath, JSON.stringify(finding, null, 2) + "\n");
     console.log("[explorer] wrote " + findingPath);
+
+    // Seal the reasoning trail into the Sentry event that carries this Finding.
+    reasoning.conclude(
+      "Bloodhound silent bug [" + id + "]: " + observedStr + " — " + expectedStr,
+      true,
+    );
+    await reasoning.flush();
 
     // The marker the orchestrator greps for to trigger triage.
     console.log("TRIGGER_TRIAGE " + id);
