@@ -50,7 +50,21 @@ export function RunController({ seed }: { seed: RunSeed }) {
     timers.current.forEach(clearTimeout);
     timers.current = [];
   }, []);
-  useEffect(() => clearTimers, [clearTimers]);
+
+  // BUG-5 fix: guard overlapping runs from racing the phase state.
+  //   • `runIdRef` is a monotonic generation; a stale in-flight POST that
+  //     resolves AFTER a newer run started is ignored (its id != the current one).
+  //   • `abortRef` aborts the prior in-flight fetch when a new run starts / on
+  //     unmount, so two completions can never both call setRun/playPhases.
+  const runIdRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+  useEffect(
+    () => () => {
+      clearTimers();
+      abortRef.current?.abort();
+    },
+    [clearTimers],
+  );
 
   // Walk the phases on their dwell cadence, advancing phaseIndex live.
   const playPhases = useCallback(
@@ -75,20 +89,31 @@ export function RunController({ seed }: { seed: RunSeed }) {
 
   const handleRun = useCallback(async () => {
     if (runState === "running") return;
+    // Start a new run generation; abort any prior in-flight POST so it can't
+    // resolve into THIS run's state (race guard — see BUG-5 note above).
+    abortRef.current?.abort();
+    const myRunId = ++runIdRef.current;
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     clearTimers();
     setError(null);
     setRun(null);
     setPhaseIndex(IDLE_INDEX);
     setRunState("running");
     try {
-      const res = await fetch("/api/run", { method: "POST" });
+      const res = await fetch("/api/run", { method: "POST", signal: controller.signal });
       const data = (await res.json()) as RunPayload | { ok: false; error: string };
+      // A newer run superseded this one while it was in flight — drop the result.
+      if (runIdRef.current !== myRunId) return;
       if (!res.ok || data.ok !== true) {
         throw new Error("error" in data ? data.error : `run failed (${res.status})`);
       }
       setRun(data);
       playPhases(data.phases);
     } catch (err) {
+      // Aborted (superseded) or stale completion → leave the current run alone.
+      if (controller.signal.aborted || runIdRef.current !== myRunId) return;
       clearTimers();
       setRunState("error");
       setError(err instanceof Error ? err.message : "run failed");
