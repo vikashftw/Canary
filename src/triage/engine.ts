@@ -29,6 +29,9 @@ export interface TriageDeps {
   seen: SeenStore;
   /** Override the fix-strategy chain. Default: [live-llm (if llm), cached-canonical]. */
   fixStrategies?: FixStrategy[];
+  /** Min judge confidence to act on a live confirmation (default 0.5); below it,
+   *  we fall back to the cached fix or needs-human rather than auto-fixing. */
+  confidenceThreshold?: number;
   /** Optional regression-test runner (PR #7). Returns whether the test passes. */
   verifier?: (input: { resolution: Resolution; regressionTest: RegressionTest }) => Promise<boolean>;
 }
@@ -64,6 +67,10 @@ export async function triage(finding: Finding, deps: TriageDeps): Promise<Triage
   }
 
   const cached = cachedEntryFor(finding);
+  const threshold = deps.confidenceThreshold ?? 0.5;
+  // Act on a live confirmation only if it's confident enough; a shaky confirm
+  // (low confidence) is not trusted on its own — it falls through to cached/human.
+  const judgeConfirms = judgment?.confirmed === true && judgment.confidence >= threshold;
 
   // False positive — but a cached entry is a curated known-bug, so it overrides.
   if (judgment?.isFalsePositive && !cached) {
@@ -78,15 +85,15 @@ export async function triage(finding: Finding, deps: TriageDeps): Promise<Triage
     });
   }
 
-  const confirmed = (judgment?.confirmed ?? false) || cached !== null;
-  const baseRootCause = (judgment?.confirmed ? judgment.rootCause : "") || cached?.rootCause || "";
+  const confirmed = judgeConfirms || cached !== null;
+  const baseRootCause = (judgeConfirms ? (judgment?.rootCause ?? "") : "") || cached?.rootCause || "";
 
   if (!confirmed) {
-    // No LLM judgment and no cached entry — can't safely auto-fix.
+    // No confident LLM judgment and no cached entry — can't safely auto-fix.
     return finalize(deps, sig, {
       findingId: finding.id,
       confirmed: false,
-      rootCause: "could not confirm — no LLM judgment and no cached entry for this finding",
+      rootCause: "could not confirm — no confident LLM judgment and no cached entry for this finding",
       fixDiff: "",
       regressionTestPath: "",
       verified: false,

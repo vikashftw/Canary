@@ -152,6 +152,19 @@ describe("triage engine", () => {
     expect(r.resolution.fixDiff).toBe("");
   });
 
+  it("H) a low-confidence confirmation with no cache → needs-human", async () => {
+    const lowConf = JSON.stringify({ confirmed: true, confidence: 0.2, rootCause: "maybe qty", reasoning: "unsure" });
+    const llm = routedLLM({
+      judge: () => lowConf,
+      fix: () => "```diff\n" + LIVE_DIFF + "```",
+      regression: () => "```ts\n" + LIVE_SPEC + "```",
+    });
+    const r = await triage(nonSeedFinding, baseDeps({ llm }));
+    if (r.kind !== "resolved") throw new Error("expected resolved");
+    expect(r.resolution.status).toBe("needs-human");
+    expect(r.resolution.confirmed).toBe(false);
+  });
+
   it("G) a verifier flips verified=true", async () => {
     const llm = routedLLM({
       judge: () => JUDGE_CONFIRM,
@@ -203,5 +216,23 @@ describe("triage CLI (runTriageCli)", () => {
     expect((await runTriageCli(["--help"])).code).toBe(0);
     expect((await runTriageCli(["--help"])).stdout).toContain("Usage");
     expect((await runTriageCli([])).code).toBe(2);
+  });
+
+  it("sanitizes a malicious findingId and never writes outside the out dir (--write)", async () => {
+    const evil: Finding = { ...seedFinding, id: "../../../../tmp/PWNED" };
+    const writes: string[] = [];
+    const out = await runTriageCli(["evil.json", "--write", "--out", ".bloodhound"], {
+      deps: cliDeps(),
+      cwd: repoRoot,
+      readFileFn: () => JSON.stringify(evil),
+      writeFileFn: (p) => void writes.push(p),
+      mkdirFn: () => {},
+    });
+    expect(out.code).toBe(0);
+    const outBase = join(repoRoot, ".bloodhound");
+    expect(writes.every((p) => !p.includes("/tmp/PWNED"))).toBe(true); // traversal neutralized
+    const resWrite = writes.find((p) => p.endsWith(".resolution.json"))!;
+    expect(resWrite.startsWith(outBase + "/")).toBe(true); // contained in the out dir
+    expect(resWrite).toContain("PWNED.resolution.json"); // basename kept, ".." stripped
   });
 });

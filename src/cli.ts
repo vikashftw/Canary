@@ -11,7 +11,7 @@
  */
 
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { basename, dirname, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { isFinding, InMemorySeenStore, type Finding } from "./contracts/index";
@@ -39,6 +39,7 @@ export interface CliOptions {
   env?: NodeJS.ProcessEnv;
   cwd?: string;
   readFileFn?: (path: string) => string;
+  stdinReadFn?: () => string;
   writeFileFn?: (path: string, data: string) => void;
   mkdirFn?: (path: string) => void;
 }
@@ -63,7 +64,10 @@ function parseArgs(argv: string[]): ParsedArgs {
     const a = argv[i];
     if (a === "--stdin") args.stdin = true;
     else if (a === "--write") args.write = true;
-    else if (a === "--out") args.outDir = argv[++i] ?? args.outDir;
+    else if (a === "--out") {
+      const next = argv[i + 1];
+      if (next && !next.startsWith("-")) args.outDir = next, i++;
+    }
     else if (a === "-h" || a === "--help") args.help = true;
     else if (a && !a.startsWith("-")) args.input ??= a;
   }
@@ -72,6 +76,11 @@ function parseArgs(argv: string[]): ParsedArgs {
 
 const msg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
+/** True if `target` is inside (or equal to) `base` — guards against path traversal. */
+function contained(base: string, target: string): boolean {
+  return target === base || target.startsWith(base + sep);
+}
+
 export async function runTriageCli(argv: string[], opts: CliOptions = {}): Promise<CliOutcome> {
   const args = parseArgs(argv);
   if (args.help) return { code: 0, stdout: USAGE, stderr: "" };
@@ -79,10 +88,11 @@ export async function runTriageCli(argv: string[], opts: CliOptions = {}): Promi
 
   const cwd = opts.cwd ?? process.cwd();
   const readFileFn = opts.readFileFn ?? ((p: string) => readFileSync(p, "utf8"));
+  const stdinReadFn = opts.stdinReadFn ?? (() => readFileSync(0, "utf8")); // fd 0 — portable
 
   let raw: string;
   try {
-    raw = args.stdin ? readFileFn("/dev/stdin") : readFileFn(resolve(cwd, args.input!));
+    raw = args.stdin ? stdinReadFn() : readFileFn(resolve(cwd, args.input!));
   } catch (e) {
     return { code: 1, stdout: "", stderr: `cannot read finding: ${msg(e)}` };
   }
@@ -108,13 +118,25 @@ export async function runTriageCli(argv: string[], opts: CliOptions = {}): Promi
   if (args.write) {
     const writeFileFn = opts.writeFileFn ?? ((p: string, d: string) => writeFileSync(p, d));
     const mkdirFn = opts.mkdirFn ?? ((p: string) => void mkdirSync(p, { recursive: true }));
+    const cwdBase = resolve(cwd);
+    const outBase = resolve(cwd, args.outDir);
     try {
       if (result.regressionTest) {
+        // Contain inside the project — never let a derived test path escape via "..".
         const testPath = resolve(cwd, result.regressionTest.path);
+        if (!contained(cwdBase, testPath)) {
+          return { code: 1, stdout: "", stderr: "refusing to write a regression test outside the project" };
+        }
         mkdirFn(dirname(testPath));
         writeFileFn(testPath, result.regressionTest.content);
       }
-      const resPath = resolve(cwd, args.outDir, `${result.resolution.findingId}.resolution.json`);
+      // findingId is attacker-controlled (the contract only checks it's a string),
+      // so sanitize to a basename + safe charset before using it as a filename.
+      const safeId = basename(result.resolution.findingId).replace(/[^a-zA-Z0-9._-]/g, "_") || "finding";
+      const resPath = resolve(outBase, `${safeId}.resolution.json`);
+      if (!contained(outBase, resPath)) {
+        return { code: 1, stdout: "", stderr: "refusing to write the Resolution outside the out dir" };
+      }
       mkdirFn(dirname(resPath));
       writeFileFn(resPath, JSON.stringify(result.resolution, null, 2) + "\n");
     } catch (e) {
