@@ -20,6 +20,7 @@ import type { LLMClient } from "./llm";
 import { judge, type Judgment } from "./judge";
 import { LiveLLMFixStrategy, type FixStrategy, type FixStrategyName, type ProposedFix } from "./fixer";
 import { generateRegressionTest, type RegressionTest } from "./regression";
+import type { VerifyContext } from "./verifier";
 import { CachedFixStrategy, cachedEntryFor, cachedRegressionTestFor } from "../cache/index";
 
 export interface TriageDeps {
@@ -32,8 +33,12 @@ export interface TriageDeps {
   /** Min judge confidence to act on a live confirmation (default 0.5); below it,
    *  we fall back to the cached fix or needs-human rather than auto-fixing. */
   confidenceThreshold?: number;
-  /** Optional regression-test runner (PR #7). Returns whether the test passes. */
-  verifier?: (input: { resolution: Resolution; regressionTest: RegressionTest }) => Promise<boolean>;
+  /**
+   * Optional verification hook (PR #7): run the regression test and return whether
+   * it passes → flips `Resolution.verified`. `toVerifierHook(verifier)` adapts a
+   * `Verifier` to this shape. Skipped for a `seer-handoff` win (no local diff to run).
+   */
+  verifier?: (input: VerifyContext) => Promise<boolean>;
 }
 
 export type TriageResult =
@@ -125,6 +130,31 @@ export async function triage(finding: Finding, deps: TriageDeps): Promise<Triage
   // Regression test, paired with the winning fix strategy.
   const regressionTest = await resolveRegressionTest(finding, fix, deps);
   const rootCause = fix.rootCause || baseRootCause;
+
+  // Seer hand-off (opt-in strategy): we deliberately carry no patch — Sentry Seer
+  // owns the fix. Map to needs-human, attach the regression test as the repro Seer/
+  // a human runs, fold the hand-off note into the root cause, and skip our verifier
+  // (there is no diff of ours to verify). Sits before the no-test guard so the note
+  // survives even when no regression test could be produced.
+  if (fix.strategy === "seer-handoff") {
+    const note = fix.notes ? `\n\nSeer hand-off: ${fix.notes}` : "";
+    return finalize(
+      deps,
+      sig,
+      {
+        findingId: finding.id,
+        confirmed: true,
+        rootCause: rootCause + note,
+        fixDiff: "",
+        regressionTestPath: regressionTest?.path ?? "",
+        verified: false,
+        status: "needs-human",
+      },
+      regressionTest,
+      fix.strategy,
+    );
+  }
+
   if (!regressionTest) {
     return finalize(
       deps,

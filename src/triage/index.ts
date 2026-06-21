@@ -28,5 +28,18 @@ export { LiveLLMFixStrategy, FixError, extractDiff, looksLikeUnifiedDiff } from 
 export type { RegressionTest, RegressionOptions } from "./regression";
 export { generateRegressionTest, defaultRegressionTestPath, RegressionError, extractCode } from "./regression";
 
+export type {
+  Verifier,
+  VerifyContext,
+  VerifyOutcome,
+  RunResult,
+  RunFn,
+  CommandVerifierOptions,
+} from "./verifier";
+export { FakeVerifier, CommandVerifier, defaultRunFn, toVerifierHook, truncateOutput } from "./verifier";
+
+export type { SeerHandoffOptions } from "./seer";
+export { SeerHandoffStrategy, DEFAULT_SEER_HANDOFF_NOTE } from "./seer";
+
 export type { TriageDeps, TriageResult } from "./engine";
 export { triage } from "./engine";
