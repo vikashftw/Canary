@@ -9,6 +9,7 @@ import { triage, type TriageDeps } from "../src/triage/engine";
 import {
   FakeVerifier,
   CommandVerifier,
+  createVerifier,
   toVerifierHook,
   truncateOutput,
   defaultRunFn,
@@ -300,6 +301,113 @@ describe("classifyExitCode (verdict semantics)", () => {
     // The reviewer's repro: 64 KB captured under a 1 MB cap, exit 0 → still a pass
     // (the exit code is the verdict; sub-cap early-exit truncation doesn't change it).
     expect(classifyExitCode(null, "X".repeat(64 * 1024), "", 1024 * 1024)).toBe(0);
+  });
+});
+
+/* ===================== createVerifier (env-gated) ======================= */
+
+interface CapturedRun {
+  command: string;
+  args: string[];
+  opts: { cwd?: string; timeoutMs: number; maxBufferBytes?: number };
+}
+
+/** A RunFn that records its one invocation (exit 0) for argument assertions. */
+function capturingRun(): { run: RunFn; call: () => CapturedRun } {
+  let seen: CapturedRun | null = null;
+  return {
+    run: async (command, args, opts) => {
+      seen = { command, args, opts };
+      return { code: 0, stdout: "", stderr: "" };
+    },
+    call: () => {
+      if (seen === null) throw new Error("run was never invoked");
+      return seen;
+    },
+  };
+}
+
+describe("createVerifier (env-gated factory)", () => {
+  it("returns null unless BLOODHOUND_VERIFY is truthy (offline/CI verified unchanged)", () => {
+    expect(createVerifier({ env: {} })).toBeNull();
+    expect(createVerifier({ env: { BLOODHOUND_VERIFY: "0" } })).toBeNull();
+    expect(createVerifier({ env: { BLOODHOUND_VERIFY: "false" } })).toBeNull();
+    expect(createVerifier({ env: { BLOODHOUND_VERIFY: "" } })).toBeNull();
+    expect(createVerifier({ env: { BLOODHOUND_VERIFY: "   " } })).toBeNull();
+  });
+
+  it("accepts 1/true/yes/on (case-insensitive)", () => {
+    for (const v of ["1", "true", "TRUE", "yes", "On"]) {
+      expect(createVerifier({ env: { BLOODHOUND_VERIFY: v } })).not.toBeNull();
+    }
+  });
+
+  it("returns null when enabled but the command is blank", () => {
+    expect(createVerifier({ env: { BLOODHOUND_VERIFY: "1", BLOODHOUND_VERIFY_CMD: "   " } })).toBeNull();
+  });
+
+  it("defaults to `npx playwright test <regressionTestPath>`", async () => {
+    const { run, call } = capturingRun();
+    const v = createVerifier({ env: { BLOODHOUND_VERIFY: "1" }, run })!;
+    const out = await v.verify(sampleCtx);
+    expect(out.passed).toBe(true);
+    expect(call().command).toBe("npx");
+    expect(call().args).toEqual(["playwright", "test", "tests/regression/checkout_x.spec.ts"]);
+  });
+
+  it("honors BLOODHOUND_VERIFY_CMD / _CWD / _TIMEOUT_MS and appends the test path", async () => {
+    const { run, call } = capturingRun();
+    const v = createVerifier({
+      env: {
+        BLOODHOUND_VERIFY: "yes",
+        BLOODHOUND_VERIFY_CMD: "npm run e2e --",
+        BLOODHOUND_VERIFY_CWD: "/srv/app",
+        BLOODHOUND_VERIFY_TIMEOUT_MS: "5000",
+      },
+      cwd: "/ignored-because-env-cwd-set",
+      run,
+    })!;
+    await v.verify(sampleCtx);
+    expect(call().command).toBe("npm");
+    expect(call().args).toEqual(["run", "e2e", "--", "tests/regression/checkout_x.spec.ts"]);
+    expect(call().opts.cwd).toBe("/srv/app");
+    expect(call().opts.timeoutMs).toBe(5000);
+  });
+
+  it("falls back to opts.cwd when BLOODHOUND_VERIFY_CWD is unset", async () => {
+    const { run, call } = capturingRun();
+    const v = createVerifier({ env: { BLOODHOUND_VERIFY: "1" }, cwd: "/repo/root", run })!;
+    await v.verify(sampleCtx);
+    expect(call().opts.cwd).toBe("/repo/root");
+  });
+
+  it("ignores an invalid/non-positive timeout (keeps the CommandVerifier default)", async () => {
+    const { run, call } = capturingRun();
+    const v = createVerifier({
+      env: { BLOODHOUND_VERIFY: "1", BLOODHOUND_VERIFY_TIMEOUT_MS: "nope" },
+      run,
+    })!;
+    await v.verify(sampleCtx);
+    expect(call().opts.timeoutMs).toBe(120_000); // CommandVerifier's default
+  });
+
+  it("fails closed: a non-zero run leaves verified false", async () => {
+    const v = createVerifier({
+      env: { BLOODHOUND_VERIFY: "1" },
+      run: async () => ({ code: 1, stdout: "FAIL", stderr: "" }),
+    })!;
+    expect((await v.verify(sampleCtx)).passed).toBe(false);
+  });
+
+  it("the hook drives verified=true through the engine on an exit-0 run", async () => {
+    const verifier = createVerifier({
+      env: { BLOODHOUND_VERIFY: "1" },
+      run: async () => ({ code: 0, stdout: "ok", stderr: "" }),
+    })!;
+    const r = await triage(seedFinding, baseDeps({ verifier: toVerifierHook(verifier) }));
+    if (r.kind !== "resolved") throw new Error("expected resolved");
+    expect(r.resolution.status).toBe("fixed");
+    expect(r.resolution.verified).toBe(true);
   });
 });
 

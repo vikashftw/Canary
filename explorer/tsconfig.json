@@ -15,5 +15,5 @@
     "types": ["node"],
     "noEmit": true
   },
-  "include": ["run.ts", "browser.ts", "env.ts", "sentry-breadcrumbs.ts", "stagehand-run.ts"]
+  "include": ["run.ts", "browser.ts", "env.ts", "sentry-breadcrumbs.ts", "stagehand-run.ts", "verify.ts"]
 }

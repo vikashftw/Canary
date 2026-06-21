@@ -35,8 +35,16 @@ export type {
   RunResult,
   RunFn,
   CommandVerifierOptions,
+  CreateVerifierOptions,
 } from "./verifier";
-export { FakeVerifier, CommandVerifier, defaultRunFn, toVerifierHook, truncateOutput } from "./verifier";
+export {
+  FakeVerifier,
+  CommandVerifier,
+  defaultRunFn,
+  toVerifierHook,
+  truncateOutput,
+  createVerifier,
+} from "./verifier";
 
 export type { SeerHandoffOptions } from "./seer";
 export { SeerHandoffStrategy, DEFAULT_SEER_HANDOFF_NOTE } from "./seer";
