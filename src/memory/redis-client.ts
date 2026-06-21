@@ -100,17 +100,22 @@ export function sharedRedis(
 ): Promise<RedisClientType | null> {
   let pending = SHARED_REDIS.get(url);
   if (!pending) {
+    // Evict ONLY if we're still the cached entry — so a stale handler (e.g. a late
+    // `'end'`) can never clobber a freshly-reconnected client under the same URL.
+    const dropIfCurrent = () => {
+      if (SHARED_REDIS.get(url) === pending) SHARED_REDIS.delete(url);
+    };
     pending = connect(url, timeoutMs).then(
       (client) => {
         if (!client) {
-          SHARED_REDIS.delete(url); // unreachable — don't cache the miss; allow a later retry
+          dropIfCurrent(); // unreachable — don't cache the miss; allow a later retry
         } else if (typeof (client as { on?: unknown }).on === "function") {
-          client.on("end", () => SHARED_REDIS.delete(url)); // closed → next call reconnects
+          client.on("end", dropIfCurrent); // closed → next call reconnects
         }
         return client;
       },
       () => {
-        SHARED_REDIS.delete(url); // connect threw → drop + degrade to the fallback
+        dropIfCurrent(); // connect threw → drop + degrade to the fallback
         return null;
       },
     );

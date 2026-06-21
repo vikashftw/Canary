@@ -65,4 +65,16 @@ describe("sharedRedis — connection pool of one (fixes the per-request leak)", 
     expect(await sharedRedis(url, 100, connect)).toBeNull();
     expect(connects).toBe(2);
   });
+
+  it("keys the pool by URL — different URLs get distinct clients (not memoized globally)", async () => {
+    let connects = 0;
+    const clients = [fakeClient(), fakeClient()];
+    const connect = async () => clients[connects++]!;
+
+    const a = await sharedRedis("redis://pool-test-url-a:6379", 100, connect);
+    const b = await sharedRedis("redis://pool-test-url-b:6379", 100, connect);
+
+    expect(a).not.toBe(b); // one client PER URL — not a single global client
+    expect(connects).toBe(2);
+  });
 });
