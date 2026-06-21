@@ -8,8 +8,12 @@ import { signature, isResolution } from "../src/contracts/index";
 import { looksLikeUnifiedDiff } from "../src/triage/index";
 import {
   SEEDED_SIGNATURE,
+  REAL_SIGNATURE,
+  REAL_CHECKOUT_DETECTION,
+  EXPLORER_LIVE_SIGNATURE,
   cachedEntryFor,
   cachedRegressionTestFor,
+  checkoutTotalCanonicalFix,
   CachedFixStrategy,
 } from "../src/cache/index";
 
@@ -77,6 +81,64 @@ describe("dedup keying", () => {
 
   it("misses for an unrelated finding", () => {
     expect(cachedEntryFor({ ...seeded, area: "search", observed: "no results" })).toBeNull();
+  });
+});
+
+describe("real-catalog cache cutover (seam #2: the real detection path must HIT the cache)", () => {
+  // The autonomy runner uses the seeded $10/$20 wording → SEEDED_SIGNATURE (above).
+  // The live explorer and a real-catalog Finding use DIFFERENT wording for the SAME
+  // checkout-total bug; ALL must resolve to the one canonical fix, else a slow/absent
+  // LLM yields needs-human instead of the guaranteed pre-verified fix.
+
+  it("REAL_CHECKOUT_DETECTION wording hits the cache (REAL_SIGNATURE)", () => {
+    const finding: Finding = {
+      id: "find_real",
+      timestamp: "2026-06-21T00:00:00Z",
+      source: "browser-agent",
+      ...REAL_CHECKOUT_DETECTION,
+      severityHint: "high",
+    };
+    expect(signature(finding)).toBe(REAL_SIGNATURE);
+    expect(cachedEntryFor(finding)).not.toBeNull();
+  });
+
+  it("the live explorer's Finding hits the cache regardless of APP_URL (EXPLORER_LIVE_SIGNATURE)", () => {
+    // MIRRORS explorer/run.ts's emitted Finding for the canonical Team Seat ×2 hit.
+    // reproSteps[0] is APP_URL-FREE ("Open the checkout page") so the SAME bug hashes
+    // identically whether the explorer runs on localhost, :3100, or a Browserbase
+    // tunnel. If run.ts's wording drifts, update this AND EXPLORER_LIVE_SIGNATURE.
+    const explorerFinding: Finding = {
+      id: "find_explorer",
+      timestamp: "2026-06-21T00:00:00Z",
+      source: "browser-agent",
+      area: "checkout",
+      expected: "Cart total should equal sum of line items: 2x Team Seat @ $26 = $52",
+      observed: "Cart total shows $26",
+      reproSteps: [
+        "Open the checkout page",
+        "Click reset to clear the cart",
+        "Add Team Seat (p1) x2",
+        "Read GET /api/checkout/cart",
+        "Compare cart.total against the sum of each line's lineTotal",
+      ],
+      severityHint: "high",
+    };
+    expect(signature(explorerFinding)).toBe(EXPLORER_LIVE_SIGNATURE);
+    expect(cachedEntryFor(explorerFinding)).not.toBeNull();
+  });
+
+  it("all three cache keys are distinct, well-formed, and resolve to the one canonical fix", () => {
+    const keys = [SEEDED_SIGNATURE, REAL_SIGNATURE, EXPLORER_LIVE_SIGNATURE];
+    for (const k of keys) expect(k).toMatch(/^sig_[0-9a-f]{32}$/);
+    expect(new Set(keys).size).toBe(3); // genuinely different wordings of the same bug
+    expect(cachedEntryFor(seeded)).toBe(checkoutTotalCanonicalFix()); // one shared entry
+  });
+
+  it("checkoutTotalCanonicalFix() returns the guaranteed pre-verified entry", () => {
+    const entry = checkoutTotalCanonicalFix();
+    expect(entry.fixDiff).toContain("line.lineTotal");
+    expect(entry.confidence).toBeGreaterThanOrEqual(0.99);
+    expect(Object.isFrozen(entry)).toBe(true);
   });
 });
 

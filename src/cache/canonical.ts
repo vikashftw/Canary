@@ -128,9 +128,14 @@ export const REAL_CHECKOUT_DETECTION = {
 export const REAL_SIGNATURE = signature(REAL_CHECKOUT_DETECTION as Finding);
 
 // The deterministic parametric state-walker (explorer/run.ts) emits this exact
-// signature for the same bug discovered at qty=2 on the real catalog; register it
-// so the CLI/explorer fallback path also hits the guaranteed verified fix.
-const EXPLORER_LIVE_SIGNATURE = "sig_e0fd87e1e47a2e749472dee5fa9a7920";
+// signature for the canonical bug (Team Seat ×2 on the real catalog), so the
+// CLI/explorer detection path hits the guaranteed verified fix. Its reproSteps are
+// APP_URL-INDEPENDENT (run.ts says "Open the checkout page", NOT the live URL), so
+// this signature is STABLE whether the explorer runs against localhost, :3100, or a
+// Browserbase tunnel — closing the seam-#2 cache-miss for the real detection path.
+// (Earlier this keyed on the :3100 URL only and missed on any other host.) Pinned by
+// tests/cache-canonical, which reconstructs the explorer's detection and asserts it.
+export const EXPLORER_LIVE_SIGNATURE = "sig_dcdb3f3c86935145f89f23fd710c0ecd";
 
 /** signature → cached entry. */
 const CANONICAL_FIXES: Record<string, CachedEntry> = {
