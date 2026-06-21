@@ -9,11 +9,11 @@
  *   BLOODHOUND_VERIFY_CMD="npx tsx explorer/verify.ts" \
  *   APP_URL=<public url>   npx tsx src/cli.ts <finding.json>
  *
- * Browser = the detection explorer's getBrowser(): Browserbase cloud over
+ * Browser = the detection explorer's getBrowserSession(): Browserbase cloud over
  * `connectOverCDP` when BROWSERBASE_API_KEY is set (the sponsor path, the SAME
- * cloud browser the detect oracle uses), else local Chromium. It DRIVES THE REAL
- * UI with clicks — Reset, then Add to cart twice — so the Browserbase session
- * replay shows the interaction, not just a page load.
+ * cloud browser the detect oracle uses), else local Chromium. It hands back the
+ * session's RECORDED context+page, so driving the REAL UI with clicks — Reset, then
+ * Add to cart twice — shows up in the Browserbase replay, not just a page load.
  *
  * Oracle = the silent bug's own invariant: the order total equals the sum of the
  * line totals. Adding the Team Seat plan twice (qty 2) exposes it — the seeded
@@ -26,7 +26,7 @@
  * behind a tunnel — dev's HMR websocket can't upgrade over a tunnel, so client
  * hydration never completes and the button handlers wouldn't fire.
  */
-import { getBrowser } from "./browser";
+import { getBrowserSession } from "./browser";
 
 /** Parse a "$52" / "USD 52" cell into a number. */
 const money = (s: string | null): number => Number((s ?? "").replace(/[^0-9.]/g, ""));
@@ -36,14 +36,12 @@ async function main(): Promise<void> {
   const passedPath = process.argv[2]; // optional regression-test path (engine appends it); informational
   console.log(`[verify] target ${base}/checkout` + (passedPath ? `  (spec: ${passedPath})` : ""));
 
-  const browser = await getBrowser();
+  // getBrowserSession() hands back the session's RECORDED context+page (the
+  // connectOverCDP recorded-page fix lives there now), so the replay shows the run.
+  const { browser, page, cloud, replayUrl } = await getBrowserSession();
+  if (replayUrl) console.log(`[verify] Browserbase replay: ${replayUrl}`);
+  else console.log(`[verify] browser: ${cloud ? "cloud" : "local"}`);
   try {
-    // IMPORTANT for Browserbase: drive the session's EXISTING context+page. A
-    // connectOverCDP session records its original page; `newContext()`/`newPage()`
-    // open a fresh tab the replay never films (looks blank) even though the
-    // automation works. Reuse pages()[0] so the recording shows the interaction.
-    const context = browser.contexts()[0] ?? (await browser.newContext());
-    const page = context.pages()[0] ?? (await context.newPage());
     await page.goto(`${base}/checkout`, { waitUntil: "domcontentloaded" });
 
     // Gate on hydration: the order summary flips from "loading cart…" to "cart

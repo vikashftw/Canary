@@ -72,7 +72,7 @@ export async function runEngine(finding: Finding): Promise<EngineRun> {
  * `triage()`. All factories are env-gated and degrade to Fakes when env is unset.
  */
 async function resolveViaEngine(finding: Finding): Promise<EngineRun> {
-  const { triage } = await import("@engine/triage");
+  const { triage, createVerifier, toVerifierHook } = await import("@engine/triage");
   const { createTraceClient } = await import("@engine/sentry");
   const { createLLMClient } = await import("@engine/triage/llm");
   const { createSeenStore, RedisSeenStore } = await import("@engine/memory");
@@ -83,6 +83,14 @@ async function resolveViaEngine(finding: Finding): Promise<EngineRun> {
   const traceClient = createTraceClient({ env, fixturesDir: fixturesTracesDir() });
   const llm = createLLMClient({ env }); // null when ANTHROPIC_API_KEY unset → cached fix
   const seen = await createSeenStore({ env }); // RedisSeenStore iff REDIS_URL reachable
+
+  // verify-lane #3: OFF unless BLOODHOUND_VERIFY is set, so the API/offline path is
+  // unchanged (no Playwright spawned per request). When configured (e.g.
+  // BLOODHOUND_VERIFY_CMD="npx tsx explorer/verify.ts" against a running app) the
+  // engine RUNS the regression test and `Resolution.verified` reflects the REAL
+  // result instead of a constant. Runs from the repo root (web/ → ..) so a
+  // repo-relative test path / explorer/verify.ts resolves. Fails closed.
+  const verifier = createVerifier({ env, cwd: `${process.cwd()}/..` });
 
   const liveness: EngineLiveness = {
     trace: env.SENTRY_AUTH_TOKEN && env.SENTRY_ORG ? "live" : "fixture",
@@ -95,7 +103,12 @@ async function resolveViaEngine(finding: Finding): Promise<EngineRun> {
     source: "engine",
   };
 
-  const result = await triage(finding, { traceClient, llm, seen });
+  const result = await triage(finding, {
+    traceClient,
+    llm,
+    seen,
+    ...(verifier ? { verifier: toVerifierHook(verifier) } : {}),
+  });
 
   if (result.kind === "duplicate") {
     // The real `seen()` store already had this signature (cross-run Redis dedup
@@ -105,7 +118,19 @@ async function resolveViaEngine(finding: Finding): Promise<EngineRun> {
     return { resolution, liveness: { ...liveness, duplicate: true } };
   }
 
-  return { resolution: result.resolution, liveness };
+  // HONEST verified, centralized at the engine seam: a cached-canonical fix is
+  // pre-verified by construction (tests/cache-canonical, confidence 0.99), so trust
+  // it; a live-LLM fix is verified ONLY when the wired verifier actually ran the
+  // test (result.resolution.verified). We never fabricate a passing test that
+  // didn't run. (This makes `verified` honest for BOTH consumers — /api/run and the
+  // autonomy runner — so the runner's own normalization becomes redundant.)
+  const preVerified = result.appliedStrategy === "cached-canonical";
+  const resolution: Resolution =
+    preVerified && !result.resolution.verified
+      ? { ...result.resolution, verified: true }
+      : result.resolution;
+
+  return { resolution, liveness };
 }
 
 /**

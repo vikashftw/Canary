@@ -393,7 +393,11 @@ export async function runOnce(): Promise<string | null> {
       expected: expectedStr,
       observed: observedStr,
       reproSteps: [
-        "Open " + APP_URL + "/checkout",
+        // APP_URL-free on purpose: the dedup signature() hashes reproSteps, so
+        // embedding the live URL here made the SAME bug hash differently per host
+        // (localhost vs :3100 vs a Browserbase tunnel) and miss the canonical cache.
+        // Keep this host-independent — it's pinned by @engine/cache EXPLORER_LIVE_SIGNATURE.
+        "Open the checkout page",
         "Click reset to clear the cart",
         "Add " + (line?.name ?? hit.productId) + " (" + hit.productId + ") x" + hit.qty,
         "Read GET /api/checkout/cart",
