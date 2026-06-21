@@ -20,11 +20,6 @@ import { writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { createReasoningLog } from "./sentry-breadcrumbs.js";
-import {
-  installCursor,
-  cursorGlide,
-  cursorClickFx,
-} from "./cursor.js";
 
 // TYPE-ONLY import — we never edit or redefine the frozen contract.
 import type { Finding } from "../src/contracts/finding";
@@ -47,24 +42,55 @@ function requireEnv(name: string): string {
   return val;
 }
 
-async function clickSelector(page: any, selector: string): Promise<void> {
+function withTimeout<T>(work: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  work.catch(() => undefined);
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+  });
+  return Promise.race([work, timeout]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
+async function waitForClickable(page: any, selector: string): Promise<void> {
   await page.waitForSelector(selector, { timeout: 10_000 });
-  for (let i = 0; i < 40; i++) {
-    const enabled = await page.evaluate((sel: string) => {
+  for (let i = 0; i < 60; i++) {
+    const ready = await page.evaluate((sel: string) => {
       const el = document.querySelector(sel);
       if (!(el instanceof HTMLElement)) return false;
-      return !(el instanceof HTMLButtonElement) || !el.disabled;
+      if (el instanceof HTMLButtonElement && el.disabled) return false;
+      return true;
     }, selector);
-    if (enabled) break;
-    await page.waitForTimeout(150);
+    if (ready) return;
+    await page.waitForTimeout(100);
   }
-  await cursorGlide(page, selector);
-  await page.evaluate((sel: string) => {
-    const el = document.querySelector(sel);
-    if (!(el instanceof HTMLElement)) throw new Error("missing clickable " + sel);
-    el.click();
-  }, selector);
-  await cursorClickFx(page);
+  throw new Error(`clickable timeout ${selector}`);
+}
+
+async function clickSelector(
+  page: any,
+  stagehand: any,
+  selector: string,
+  observeInstruction: string,
+  actInstruction: string,
+): Promise<void> {
+  await waitForClickable(page, selector);
+  try {
+    await withTimeout(
+      (async () => {
+        const actions = await stagehand.observe(observeInstruction);
+        const action = Array.isArray(actions) ? actions[0] : undefined;
+        if (action) await stagehand.act(action);
+        else await stagehand.act(actInstruction);
+      })(),
+      8_000,
+      `stagehand action ${selector}`,
+    );
+  } catch (err) {
+    console.warn(`[agent] Stagehand action fallback for ${selector}: ${String(err)}`);
+    await page.locator(selector).click();
+  }
   await page.waitForTimeout(350);
 }
 
@@ -292,25 +318,32 @@ async function main(): Promise<void> {
     } catch {
     }
 
-    // Inject the synthetic mouse cursor into the recorded page so every click is
-    // visible (clean glide + ripple) in the live view and the replay. Purely
-    // cosmetic and fully best-effort — see explorer/cursor.ts.
-    await installCursor(page);
-
     // --- Agent actions with reasoning breadcrumbs ---
     // Prefer Stagehand act() for the "wow" factor; deterministic fallback on
     // failure so the oracle always runs regardless of LLM quirks.
 
     // 1. Reset the cart.
     reasoning.action("reset cart to empty");
-    await clickSelector(page, '[data-testid="reset"]');
+    await clickSelector(
+      page,
+      stagehand,
+      '[data-testid="reset"]',
+      "find the Reset button that clears the cart",
+      "click the Reset button",
+    );
     // Wait for cart-total to be present (reset complete).
     await page.waitForSelector("[data-testid=cart-total]", { timeout: 10_000 });
 
     // 2. Add Team Seat twice.
     reasoning.action("add Team Seat x2 (qty -> 2)");
     for (let i = 0; i < 2; i++) {
-      await clickSelector(page, '[data-testid="add-p1"]');
+      await clickSelector(
+        page,
+        stagehand,
+        '[data-testid="add-p1"]',
+        "find the Add to cart button for the Team Seat plan",
+        "click the Add to cart button for the Team Seat plan",
+      );
     }
 
     // Wait for the cart to reflect qty=2: line-item present with "2" in line-qty.
@@ -464,6 +497,39 @@ async function main(): Promise<void> {
       true,
     );
     await reasoning.flush();
+
+    // --- Attach the live Sentry Session Replay to the issue. ---
+    // The silent bug threw nothing, so the 100%-sampled Session Replay recorded
+    // but never linked to an issue. Fire a client-side capture from INSIDE the
+    // recorded page (fingerprinted to the seeded checkout issue) so Sentry stamps
+    // the active replay onto that issue — now "Open in Sentry" shows the agent's
+    // session replay next to the breadcrumb reasoning. Best-effort: the helper is
+    // injected by web/instrumentation-client.ts on page load; never breaks a run.
+    try {
+      const replayId = await page.evaluate(
+        (d) => {
+          const w = window as unknown as {
+            __bhReportSilentBug?: (x: typeof d) => Promise<string | null>;
+          };
+          return w.__bhReportSilentBug
+            ? w.__bhReportSilentBug(d)
+            : Promise.resolve(null);
+        },
+        {
+          message: "Bloodhound silent bug: " + observedStr + " — " + expectedStr,
+          fingerprint: "sig_4abca42faac87b06485e2c52b6a06529",
+          area: "checkout",
+          expectedTotal,
+          observedTotal,
+        },
+      );
+      if (replayId) console.log("SENTRY_REPLAY_ID " + replayId);
+      else console.log("[agent] Sentry replay capture fired (no id returned)");
+    } catch (err) {
+      console.warn(
+        "[agent] client Sentry replay capture skipped: " + String(err),
+      );
+    }
 
     // The marker the orchestrator greps for to trigger triage.
     console.log("TRIGGER_TRIAGE " + id);

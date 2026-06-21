@@ -25,12 +25,19 @@ const nextConfig: NextConfig = {
 // optional for the hackathon; org/project + auth token would enable source-map
 // upload, but the runtime tracing demo works without them.
 export default withSentryConfig(nextConfig, {
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  sentryUrl: process.env.SENTRY_URL,
+
   // Suppresses noisy build logs. Set to false to debug the Sentry build step.
   silent: true,
 
   // Route Sentry requests through a Next.js rewrite to dodge ad-blockers that
   // would otherwise drop browser events during the demo.
   tunnelRoute: "/monitoring",
+
+  reactComponentAnnotation: { enabled: true },
 
   // Strip Sentry logger statements from the client bundle in production.
   // (Current API — replaces the deprecated top-level `disableLogger`.)

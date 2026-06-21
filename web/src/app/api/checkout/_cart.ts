@@ -185,11 +185,23 @@ export function buildCart(sessionId: string, traceId: string): Cart {
       const total = computeTotal(items);
       const totalQuantity = items.reduce((sum, line) => sum + line.qty, 0);
       const sumLineTotals = items.reduce((sum, line) => sum + line.lineTotal, 0);
+      const invariantOk = total === sumLineTotals;
+      const attributes = {
+        trace_id: traceId,
+        line_count: items.length,
+        total_quantity: totalQuantity,
+        sum_line_totals: sumLineTotals,
+        computed_total: total,
+        invariant_ok: invariantOk,
+        bug_enabled: isBugEnabled(),
+      };
       span?.setAttribute("cart.line_count", items.length);
       span?.setAttribute("cart.total_quantity", totalQuantity);
       span?.setAttribute("cart.sum_line_totals", sumLineTotals);
       span?.setAttribute("cart.computed_total", total);
-      span?.setAttribute("cart.invariant_ok", total === sumLineTotals);
+      span?.setAttribute("cart.invariant_ok", invariantOk);
+      Sentry.logger.info("bh.checkout.compute_total", attributes);
+      if (!invariantOk) Sentry.logger.warn("bh.checkout.invariant_mismatch", attributes);
       return { items, total, currency: "USD", traceId };
     },
   );

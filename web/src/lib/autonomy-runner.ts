@@ -40,6 +40,7 @@ import {
   primarySeries,
   REVENUE_BASELINE,
 } from "./metrics";
+import * as Sentry from "@sentry/nextjs";
 
 // Engine + contract types are type-only imports (erased at build) so this module
 // never statically pulls @engine/* into the bundle; the values are dynamically
@@ -974,6 +975,19 @@ function pushActivity(
   };
   BH.control.activitySeq = (BH.control.activitySeq ?? 0) + 1;
   BH.state.activity.push(entry);
+  Sentry.addBreadcrumb({
+    category: "autonomy",
+    level: tone === "danger" ? "warning" : "info",
+    message: title,
+    data: { phase, detail, tick: BH.state.tick, tone },
+  });
+  Sentry.logger.info("bh.autonomy.activity", {
+    phase,
+    title,
+    detail,
+    tone,
+    tick: BH.state.tick,
+  });
   if (BH.state.activity.length > ACTIVITY_CAP) {
     BH.state.activity.splice(0, BH.state.activity.length - ACTIVITY_CAP);
   }
@@ -999,6 +1013,15 @@ function pushRedisLog(
   };
   BH.control.redisLogSeq = (BH.control.redisLogSeq ?? 0) + 1;
   BH.state.redisLog.push(entry);
+  Sentry.logger.info("bh.redis.memory", {
+    op,
+    key,
+    signature: signature ?? "unset",
+    status,
+    detail,
+    phase: BH.state.phase,
+    tick: BH.state.tick,
+  });
   if (BH.state.redisLog.length > REDIS_LOG_CAP) {
     BH.state.redisLog.splice(0, BH.state.redisLog.length - REDIS_LOG_CAP);
   }

@@ -26,13 +26,25 @@ import { CATALOG, type Cart } from "./_components/types";
 
 function recordCheckoutEvidence(cart: Cart, action: string): void {
   const expectedTotal = cart.items.reduce((sum, item) => sum + item.lineTotal, 0);
+  const units = cart.items.reduce((sum, item) => sum + item.qty, 0);
+  const evidence = {
+    action,
+    observed_total: cart.total,
+    expected_total: expectedTotal,
+    invariant_ok: cart.items.length === 0 || expectedTotal === cart.total,
+    item_count: cart.items.length,
+    units,
+    trace_id: cart.traceId,
+  };
   Sentry.addBreadcrumb({
     category: "checkout",
     level: "info",
     message: action,
-    data: { total: cart.total, expectedTotal, traceId: cart.traceId },
+    data: evidence,
   });
+  Sentry.logger.info("bh.checkout.evidence", evidence);
   if (cart.items.length === 0 || expectedTotal === cart.total) return;
+  Sentry.logger.error("bh.checkout.total_mismatch", evidence);
   Sentry.withScope((scope) => {
     scope.setTag("area", "checkout");
     scope.setTag("source", "checkout-browser");
