@@ -1,7 +1,7 @@
 "use client";
 
 // useDashboardRun — the choreographed loop state machine, ported 1:1 from the
-// Claude Design prototype's DCLogic class (`Bloodhound Dashboard.dc.html`).
+// Claude Design prototype's DCLogic class (`Canary Dashboard.dc.html`).
 //
 // It owns runState / phaseIndex / memoryRegressed / flash and walks the 7 phases
 // on their dwell cadence, deriving a fully-typed `DashboardView` for the panels.

@@ -1,7 +1,7 @@
 // /api/checkout/findings — the detection → triage hand-off seam.
 //
 //   POST  body = a Finding (frozen contract) -> store it + append a JSONL line
-//         to web/.bloodhound/findings.jsonl; returns { ok: true, count }.
+//         to web/.canary/findings.jsonl; returns { ok: true, count }.
 //   GET   -> { findings: Finding[] }.
 //
 // The explorer POSTs here on an invariant violation; the dashboard reads via GET.

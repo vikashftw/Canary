@@ -1,6 +1,6 @@
 "use client";
 
-// useAutonomy — the LIVE seam for Bloodhound's long-horizon autonomous agent.
+// useAutonomy — the LIVE seam for Canary's long-horizon autonomous agent.
 //
 // Polls GET /api/autonomy/status every ~1000ms and exposes the whole
 // `AutonomyState` plus the three controls the demo drives:

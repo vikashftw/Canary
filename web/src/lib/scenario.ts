@@ -25,7 +25,7 @@ export const seedTrace: Trace = traceJson as unknown as Trace;
 
 // ---- The run script: the ordered phases of one loop ------------------------
 // The dashboard's loop stepper is driven by walking this list. Each phase is one
-// beat of Bloodhound's autonomous loop; `phaseFor` (run-machine) maps a phase to
+// beat of Canary's autonomous loop; `phaseFor` (run-machine) maps a phase to
 // a per-step status so the UI advances live as the run progresses.
 //
 // IMPORTANT: keys + order mirror `loopSteps` in demo-data.ts (the static view),

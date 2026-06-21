@@ -25,7 +25,7 @@ import type { IssueState } from "@engine/memory";
 
 /* ── The pre-seeded regression issue ────────────────────────────────────────── *
  * A REAL, already-RESOLVED Sentry issue created before the demo (so the
- * resolved→regressed beat doesn't depend on live ingest latency). Bloodhound filed
+ * resolved→regressed beat doesn't depend on live ingest latency). Canary filed
  * it on a prior run with `fingerprint:[signature]`; we resolved it on the verified
  * fix. Re-firing the same fingerprint re-opens it — Sentry's own regression signal.
  *
@@ -83,7 +83,7 @@ export interface TimelineRecord {
 export interface MemorySnapshot {
   /** The pre-seeded regression issue — the resolved→regressed beat's subject. */
   regression: TimelineRecord;
-  /** Other bloodhound issues in this project (newest first), for context. */
+  /** Other canary issues in this project (newest first), for context. */
   history: TimelineRecord[];
   /** "sentry" when read live from Sentry; "fake" when the modeled offline timeline. */
   source: "sentry" | "fake";
@@ -102,7 +102,7 @@ export function memoryIsLive(env: NodeJS.ProcessEnv = process.env): boolean {
 
 /**
  * Read the current memory snapshot. Live: the pre-seeded issue's REAL state read
- * by id (synchronous), plus the bloodhound issue list. Offline / on any failure:
+ * by id (synchronous), plus the canary issue list. Offline / on any failure:
  * the Fake-modeled timeline so the panel always renders.
  *
  * `regressedHint` lets the route reflect a just-fired regression immediately: a
@@ -142,14 +142,14 @@ async function readSnapshotLive(regressedHint: boolean): Promise<MemorySnapshot>
   const raw = (await r.json()) as Record<string, unknown>;
   const regression = applyRegressedHint(toTimelineRecord(raw), regressedHint);
 
-  // 2. The bloodhound issue history (best-effort; the beat survives if this fails).
+  // 2. The canary issue history (best-effort; the beat survives if this fails).
   let history: TimelineRecord[] = [];
   try {
     const project = (env.SENTRY_PROJECT_SLUG ?? env.SENTRY_PROJECT) as string;
     const listUrl =
       `${baseUrl}/api/0/organizations/${encodeURIComponent(org)}/issues/` +
       `?project=${encodeURIComponent(project)}` +
-      `&query=${encodeURIComponent("logger:bloodhound")}&limit=10&statsPeriod=90d`;
+      `&query=${encodeURIComponent("logger:canary")}&limit=10&statsPeriod=90d`;
     const lr = await fetch(listUrl, { headers, signal: AbortSignal.timeout(10_000) });
     if (lr.ok) {
       const list = (await lr.json()) as unknown;

@@ -1,5 +1,5 @@
 /**
- * Bloodhound browser explorer.
+ * Canary browser explorer.
  *
  * INVARIANT (declared up front, asserted authoritatively below):
  *
@@ -314,7 +314,7 @@ export async function runOnce(): Promise<string | null> {
       );
       reasoning.ok("invariant holds across the full product x quantity matrix");
       reasoning.conclude(
-        "Bloodhound: checkout invariant holds (no silent bug)",
+        "Canary: checkout invariant holds (no silent bug)",
         false,
       );
       await reasoning.flush();
@@ -432,7 +432,7 @@ export async function runOnce(): Promise<string | null> {
     // Seal the reasoning trail into the Sentry event that carries this Finding,
     // stamped with the finding's dedup signature (agreed 3rd arg).
     reasoning.conclude(
-      "Bloodhound silent bug [" + id + "]: " + observedStr + " — " + expectedStr,
+      "Canary silent bug [" + id + "]: " + observedStr + " — " + expectedStr,
       true,
       sig,
     );

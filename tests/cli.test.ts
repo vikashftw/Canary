@@ -19,13 +19,13 @@ describe("CLI buildDeps — env-gated verifier wiring", () => {
     expect(deps.verifier).toBeUndefined();
   });
 
-  it("wires a verifier hook when BLOODHOUND_VERIFY is enabled", async () => {
-    const deps = await buildDeps({ BLOODHOUND_VERIFY: "1" });
+  it("wires a verifier hook when CANARY_VERIFY is enabled", async () => {
+    const deps = await buildDeps({ CANARY_VERIFY: "1" });
     expect(typeof deps.verifier).toBe("function");
   });
 
   it("still no verifier when the flag is present-but-falsey", async () => {
-    const deps = await buildDeps({ BLOODHOUND_VERIFY: "0" });
+    const deps = await buildDeps({ CANARY_VERIFY: "0" });
     expect(deps.verifier).toBeUndefined();
   });
 });

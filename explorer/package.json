@@ -1,9 +1,9 @@
 {
-  "name": "bloodhound-explorer",
+  "name": "canary-explorer",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Bloodhound browser explorer — drives the checkout app, asserts the cart-total invariant, and files a Finding on violation.",
+  "description": "Canary browser explorer — drives the checkout app, asserts the cart-total invariant, and files a Finding on violation.",
   "engines": {
     "node": ">=20"
   },

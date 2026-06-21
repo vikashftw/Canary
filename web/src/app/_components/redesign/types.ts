@@ -1,4 +1,4 @@
-// Bloodhound redesign — the view-model the state machine hands to every panel.
+// Canary redesign — the view-model the state machine hands to every panel.
 // Semantic only (booleans / text / status enums); each component derives its own
 // pixel-exact inline styles from these, using tokens in `theme.ts`.
 

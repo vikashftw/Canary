@@ -1,9 +1,9 @@
 {
-  "name": "bloodhound",
+  "name": "canary",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Bloodhound — dual-oracle autonomous QA swarm. This package: the triage & fix engine + frozen contracts.",
+  "description": "Canary — dual-oracle autonomous QA swarm. This package: the triage & fix engine + frozen contracts.",
   "engines": {
     "node": ">=20"
   },

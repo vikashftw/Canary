@@ -16,7 +16,7 @@ export interface SentryTrigger {
   issueId: string | null;
   /** Human title / culprit for the badge. */
   title: string;
-  /** Short id like BLOODHOUND-1, when present. */
+  /** Short id like CANARY-1, when present. */
   shortId: string | null;
   /** Sentry permalink to the issue, when present. */
   url: string | null;
@@ -69,7 +69,7 @@ export function parseSentryWebhook(
 
 /* ── module-singleton pending-trigger store (one local server process) ──────── */
 
-const KEY = "__bloodhound_sentry_trigger__";
+const KEY = "__canary_sentry_trigger__";
 interface TriggerStore {
   pending: SentryTrigger | null;
 }

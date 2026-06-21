@@ -2,7 +2,7 @@
  * The `seer-handoff` fix strategy (Vikash, PR #7) — "feed Seer, don't fight it"
  * (team-brain [[decisions]]) realized as a pluggable strategy.
  *
- * Bloodhound's edge is detecting the SILENT bugs Sentry Seer can't see (nothing
+ * Canary's edge is detecting the SILENT bugs Sentry Seer can't see (nothing
  * throws → no issue → Seer never fires). Once we've CONFIRMED such a bug, we don't
  * always want to carry the patch ourselves — sometimes the right move is to hand
  * the confirmed finding (root cause + a failing regression test as the repro) to

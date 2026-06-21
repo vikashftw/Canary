@@ -232,7 +232,7 @@ describe("triage CLI (runTriageCli)", () => {
   it("sanitizes a malicious findingId and never writes outside the out dir (--write)", async () => {
     const evil: Finding = { ...seedFinding, id: "../../../../tmp/PWNED" };
     const writes: string[] = [];
-    const out = await runTriageCli(["evil.json", "--write", "--out", ".bloodhound"], {
+    const out = await runTriageCli(["evil.json", "--write", "--out", ".canary"], {
       deps: cliDeps(),
       cwd: repoRoot,
       readFileFn: () => JSON.stringify(evil),
@@ -240,7 +240,7 @@ describe("triage CLI (runTriageCli)", () => {
       mkdirFn: () => {},
     });
     expect(out.code).toBe(0);
-    const outBase = join(repoRoot, ".bloodhound");
+    const outBase = join(repoRoot, ".canary");
     expect(writes.every((p) => !p.includes("/tmp/PWNED"))).toBe(true); // traversal neutralized
     const resWrite = writes.find((p) => p.endsWith(".resolution.json"))!;
     expect(resWrite.startsWith(outBase + "/")).toBe(true); // contained in the out dir

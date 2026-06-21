@@ -1,6 +1,6 @@
-// Bloodhound — dashboard (the screen judges see).
+// Canary — dashboard (the screen judges see).
 //
-// Redesigned to the Claude Design spec (`Bloodhound Dashboard.dc.html`): a light
+// Redesigned to the Claude Design spec (`Canary Dashboard.dc.html`): a light
 // clay-monochrome QA console with the live browser playback at center, an audit
 // log rail, the loop spine, and the Triage / Regression / Memory / Recall panels.
 //

@@ -17,7 +17,7 @@
 // THE CONVENTION FOR SHASHANK (frozen contract, no change his side):
 //   • Write `findings/find_<id>.json` containing one `Finding` (isFinding-valid).
 //   • The file is picked up here by newest mtime among `find_*.json`.
-//   • Default dir is `<repo-root>/findings`; override with BLOODHOUND_FINDINGS_DIR.
+//   • Default dir is `<repo-root>/findings`; override with CANARY_FINDINGS_DIR.
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { Finding } from "@engine/contracts";
@@ -37,10 +37,10 @@ export interface ResolvedFinding {
 /**
  * The directory Shashank's explorer writes `find_*.json` into.
  * His `REPO_ROOT` is the repo root (`21/`); web runs with cwd at `web/`, so the
- * default is one level up. Override with `BLOODHOUND_FINDINGS_DIR` (absolute).
+ * default is one level up. Override with `CANARY_FINDINGS_DIR` (absolute).
  */
 export function findingsDir(env: NodeJS.ProcessEnv = process.env): string {
-  return env.BLOODHOUND_FINDINGS_DIR || join(process.cwd(), "..", "findings");
+  return env.CANARY_FINDINGS_DIR || join(process.cwd(), "..", "findings");
 }
 
 /**

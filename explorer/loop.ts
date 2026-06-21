@@ -1,5 +1,5 @@
 /**
- * Bloodhound explorer — CONTINUOUS LOOP.
+ * Canary explorer — CONTINUOUS LOOP.
  *
  * Wraps the explorer's single pass (`runOnce` from run.ts) so it runs forever on
  * an interval, supporting the "single long-horizon autonomous agent" pitch: the

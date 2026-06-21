@@ -328,41 +328,41 @@ function capturingRun(): { run: RunFn; call: () => CapturedRun } {
 }
 
 describe("createVerifier (env-gated factory)", () => {
-  it("returns null unless BLOODHOUND_VERIFY is truthy (offline/CI verified unchanged)", () => {
+  it("returns null unless CANARY_VERIFY is truthy (offline/CI verified unchanged)", () => {
     expect(createVerifier({ env: {} })).toBeNull();
-    expect(createVerifier({ env: { BLOODHOUND_VERIFY: "0" } })).toBeNull();
-    expect(createVerifier({ env: { BLOODHOUND_VERIFY: "false" } })).toBeNull();
-    expect(createVerifier({ env: { BLOODHOUND_VERIFY: "" } })).toBeNull();
-    expect(createVerifier({ env: { BLOODHOUND_VERIFY: "   " } })).toBeNull();
+    expect(createVerifier({ env: { CANARY_VERIFY: "0" } })).toBeNull();
+    expect(createVerifier({ env: { CANARY_VERIFY: "false" } })).toBeNull();
+    expect(createVerifier({ env: { CANARY_VERIFY: "" } })).toBeNull();
+    expect(createVerifier({ env: { CANARY_VERIFY: "   " } })).toBeNull();
   });
 
   it("accepts 1/true/yes/on (case-insensitive)", () => {
     for (const v of ["1", "true", "TRUE", "yes", "On"]) {
-      expect(createVerifier({ env: { BLOODHOUND_VERIFY: v } })).not.toBeNull();
+      expect(createVerifier({ env: { CANARY_VERIFY: v } })).not.toBeNull();
     }
   });
 
   it("returns null when enabled but the command is blank", () => {
-    expect(createVerifier({ env: { BLOODHOUND_VERIFY: "1", BLOODHOUND_VERIFY_CMD: "   " } })).toBeNull();
+    expect(createVerifier({ env: { CANARY_VERIFY: "1", CANARY_VERIFY_CMD: "   " } })).toBeNull();
   });
 
   it("defaults to `npx playwright test <regressionTestPath>`", async () => {
     const { run, call } = capturingRun();
-    const v = createVerifier({ env: { BLOODHOUND_VERIFY: "1" }, run })!;
+    const v = createVerifier({ env: { CANARY_VERIFY: "1" }, run })!;
     const out = await v.verify(sampleCtx);
     expect(out.passed).toBe(true);
     expect(call().command).toBe("npx");
     expect(call().args).toEqual(["playwright", "test", "tests/regression/checkout_x.spec.ts"]);
   });
 
-  it("honors BLOODHOUND_VERIFY_CMD / _CWD / _TIMEOUT_MS and appends the test path", async () => {
+  it("honors CANARY_VERIFY_CMD / _CWD / _TIMEOUT_MS and appends the test path", async () => {
     const { run, call } = capturingRun();
     const v = createVerifier({
       env: {
-        BLOODHOUND_VERIFY: "yes",
-        BLOODHOUND_VERIFY_CMD: "npm run e2e --",
-        BLOODHOUND_VERIFY_CWD: "/srv/app",
-        BLOODHOUND_VERIFY_TIMEOUT_MS: "5000",
+        CANARY_VERIFY: "yes",
+        CANARY_VERIFY_CMD: "npm run e2e --",
+        CANARY_VERIFY_CWD: "/srv/app",
+        CANARY_VERIFY_TIMEOUT_MS: "5000",
       },
       cwd: "/ignored-because-env-cwd-set",
       run,
@@ -374,9 +374,9 @@ describe("createVerifier (env-gated factory)", () => {
     expect(call().opts.timeoutMs).toBe(5000);
   });
 
-  it("falls back to opts.cwd when BLOODHOUND_VERIFY_CWD is unset", async () => {
+  it("falls back to opts.cwd when CANARY_VERIFY_CWD is unset", async () => {
     const { run, call } = capturingRun();
-    const v = createVerifier({ env: { BLOODHOUND_VERIFY: "1" }, cwd: "/repo/root", run })!;
+    const v = createVerifier({ env: { CANARY_VERIFY: "1" }, cwd: "/repo/root", run })!;
     await v.verify(sampleCtx);
     expect(call().opts.cwd).toBe("/repo/root");
   });
@@ -384,7 +384,7 @@ describe("createVerifier (env-gated factory)", () => {
   it("ignores an invalid/non-positive timeout (keeps the CommandVerifier default)", async () => {
     const { run, call } = capturingRun();
     const v = createVerifier({
-      env: { BLOODHOUND_VERIFY: "1", BLOODHOUND_VERIFY_TIMEOUT_MS: "nope" },
+      env: { CANARY_VERIFY: "1", CANARY_VERIFY_TIMEOUT_MS: "nope" },
       run,
     })!;
     await v.verify(sampleCtx);
@@ -393,7 +393,7 @@ describe("createVerifier (env-gated factory)", () => {
 
   it("fails closed: a non-zero run leaves verified false", async () => {
     const v = createVerifier({
-      env: { BLOODHOUND_VERIFY: "1" },
+      env: { CANARY_VERIFY: "1" },
       run: async () => ({ code: 1, stdout: "FAIL", stderr: "" }),
     })!;
     expect((await v.verify(sampleCtx)).passed).toBe(false);
@@ -401,7 +401,7 @@ describe("createVerifier (env-gated factory)", () => {
 
   it("the hook drives verified=true through the engine on an exit-0 run", async () => {
     const verifier = createVerifier({
-      env: { BLOODHOUND_VERIFY: "1" },
+      env: { CANARY_VERIFY: "1" },
       run: async () => ({ code: 0, stdout: "ok", stderr: "" }),
     })!;
     const r = await triage(seedFinding, baseDeps({ verifier: toVerifierHook(verifier) }));

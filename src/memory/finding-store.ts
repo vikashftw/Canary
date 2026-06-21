@@ -83,7 +83,7 @@ export interface FindingStore {
 /** Render a root-cause pin into a human Sentry issue note. */
 export function formatRootCauseNote(pin: RootCausePin): string {
   const lines = [
-    "🐶 Bloodhound — root cause pinned by the triage agent.",
+    "🐶 Canary — root cause pinned by the triage agent.",
     "",
     pin.rootCause,
   ];
@@ -301,7 +301,7 @@ export class SentryFindingStore implements FindingStore {
         timestamp: finding.timestamp,
         platform: "javascript",
         level: "error",
-        logger: "bloodhound",
+        logger: "canary",
         message: `[${finding.area}] expected ${finding.expected} / observed ${finding.observed}`,
         fingerprint: [s],
         tags: { area: finding.area, signature: s, source: finding.source },
@@ -316,7 +316,7 @@ export class SentryFindingStore implements FindingStore {
         headers: {
           "Content-Type": "application/json",
           "X-Sentry-Auth":
-            `Sentry sentry_version=7, sentry_client=bloodhound/0.1, sentry_key=${publicKey}`,
+            `Sentry sentry_version=7, sentry_client=canary/0.1, sentry_key=${publicKey}`,
         },
         body: JSON.stringify(event),
         signal: AbortSignal.timeout(this.opts.timeoutMs ?? 10_000),
@@ -379,7 +379,7 @@ export class SentryFindingStore implements FindingStore {
 
   async history(opts: { area?: string; limit?: number } = {}): Promise<MemoryRecord[]> {
     const query = [
-      "logger:bloodhound",
+      "logger:canary",
       opts.area ? `area:${opts.area}` : "",
     ]
       .filter(Boolean)
@@ -410,7 +410,7 @@ export class SentryFindingStore implements FindingStore {
     const url =
       `${this.baseUrl}/api/0/organizations/${encodeURIComponent(this.opts.org)}/issues/` +
       `?project=${encodeURIComponent(this.opts.project)}` +
-      `&query=${encodeURIComponent(`logger:bloodhound findingId:${findingId}`)}&limit=1`;
+      `&query=${encodeURIComponent(`logger:canary findingId:${findingId}`)}&limit=1`;
     const r = await this.fetchImpl(url, {
       headers: {
         Authorization: `Bearer ${this.opts.authToken}`,

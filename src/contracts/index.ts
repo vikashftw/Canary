@@ -1,5 +1,5 @@
 /**
- * Bloodhound frozen contracts — the hand-off shapes that keep three people
+ * Canary frozen contracts — the hand-off shapes that keep three people
  * building ONE project. Detection (Shashank/miner) → triage (Vikash) → dashboard
  * (Prajit). See team-brain `reference/api-contracts.md`.
  */

@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Bloodhound — dual-oracle QA swarm",
+  title: "Canary — dual-oracle QA swarm",
   description:
     "Autonomous QA swarm that catches the silent bugs your tests and error monitoring miss — then root-causes, fixes, and writes the regression test.",
 };

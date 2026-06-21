@@ -1,4 +1,4 @@
-# Bloodhound Dashboard — Design System Handoff
+# Canary Dashboard — Design System Handoff
 
 > **Read this before adding or editing any component in `web/src/app/_components/redesign/`.**
 > It is the single source of truth for the **light clay-monochrome** look. Every value

@@ -1,6 +1,6 @@
 ## Web app (dashboard)
 
-Bloodhound's Next.js app shell + Sentry instrumentation + the demo **dashboard**
+Canary's Next.js app shell + Sentry instrumentation + the demo **dashboard**
 (Prajit's lane). Lives in this isolated `web/` subdir; the repo root is Vikash's
 TypeScript engine and is untouched.
 

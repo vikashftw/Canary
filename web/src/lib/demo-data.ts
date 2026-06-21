@@ -1,4 +1,4 @@
-// Typed demo data for the Bloodhound dashboard.
+// Typed demo data for the Canary dashboard.
 //
 // CONTRACT TYPES come from Vikash's engine (root `src/contracts`) via the
 // `@engine/*` tsconfig path alias — imported with `import type` so we consume
@@ -53,7 +53,7 @@ export function spanDurationMs(span: TraceSpan): number {
 }
 
 // ---- Loop-step types the stepper renders ------------------------------------
-// One beat of Bloodhound's autonomous loop. `status` drives the stepper UI.
+// One beat of Canary's autonomous loop. `status` drives the stepper UI.
 //
 // NOTE: the loop is now LIVE-DRIVEN by the run — see `lib/scenario` (the phase
 // script + the seeded Finding/trace) and `lib/run-machine` (progress → step

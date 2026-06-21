@@ -1,4 +1,4 @@
-// traffic.ts — Case-2 SIMULATED checkout-traffic generator for the Bloodhound demo.
+// traffic.ts — Case-2 SIMULATED checkout-traffic generator for the Canary demo.
 //
 // ⚠️ HONESTY DISCLOSURE (read this first):
 //   • This is SIMULATED production traffic, NOT real users. Every "order" below is

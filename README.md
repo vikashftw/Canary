@@ -1,9 +1,9 @@
-# Bloodhound 🐕‍🦺
+# Canary 🐕‍🦺
 
 **Dual-oracle autonomous QA swarm — finds the silent bugs your tests _and_ your
 error monitoring miss.**
 
-Bloodhound explores a real app through a headless browser like a chaos-user and
+Canary explores a real app through a headless browser like a chaos-user and
 catches failures with **two oracles**:
 
 - **Sentry** catches what *throws* — crashes, errors, slow spans.
@@ -21,7 +21,7 @@ never recur.
 
 ## This repo
 
-The Bloodhound codebase. Three workstreams build against one set of frozen
+The Canary codebase. Three workstreams build against one set of frozen
 contracts:
 
 | Area | Owner | Path |

@@ -2,7 +2,7 @@
 //
 //   GET  → the current memory snapshot: the pre-seeded issue's state timeline
 //          (`unresolved → resolved → regressed`) read live from Sentry by id, plus
-//          the bloodhound issue history. Offline → the Fake-modeled timeline.
+//          the canary issue history. Offline → the Fake-modeled timeline.
 //   POST → { action: "refire" }: re-post the SAME Finding/fingerprint so Sentry's
 //          native state machine flips the resolved issue to `regressed`, then
 //          return the updated snapshot (with the regression reflected immediately).

@@ -8,6 +8,6 @@ coverage/
 artifacts/
 test-results/
 playwright-report/
-.bloodhound/
+.canary/
 # engine-generated Playwright regression specs (run by the app, not committed here)
 tests/regression/

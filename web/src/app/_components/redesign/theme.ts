@@ -1,6 +1,6 @@
-// Bloodhound redesign — shared design tokens (light clay-monochrome).
+// Canary redesign — shared design tokens (light clay-monochrome).
 //
-// These mirror the Claude Design prototype (`Bloodhound Dashboard.dc.html`) 1:1.
+// These mirror the Claude Design prototype (`Canary Dashboard.dc.html`) 1:1.
 // Every component in this folder pulls colors/fonts from here so the pixel-perfect
 // values never drift. Only two hues carry meaning: CLAY (brand + attention +
 // caught-bug) and GREEN (verified / healthy). Everything else is warm greyscale.
