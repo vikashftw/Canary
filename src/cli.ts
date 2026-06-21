@@ -109,43 +109,54 @@ export async function runTriageCli(argv: string[], opts: CliOptions = {}): Promi
   }
 
   const deps = opts.deps ?? (await buildDeps(opts.env ?? process.env));
-  const result = await triage(parsed as Finding, deps);
+  try {
+    const result = await triage(parsed as Finding, deps);
 
-  if (result.kind === "duplicate") {
-    const out = { kind: "duplicate", findingId: result.findingId, signature: result.signature };
-    return { code: 0, stdout: JSON.stringify(out, null, 2) + "\n", stderr: "" };
-  }
+    if (result.kind === "duplicate") {
+      const out = { kind: "duplicate", findingId: result.findingId, signature: result.signature };
+      return { code: 0, stdout: JSON.stringify(out, null, 2) + "\n", stderr: "" };
+    }
 
-  if (args.write) {
-    const writeFileFn = opts.writeFileFn ?? ((p: string, d: string) => writeFileSync(p, d));
-    const mkdirFn = opts.mkdirFn ?? ((p: string) => void mkdirSync(p, { recursive: true }));
-    const cwdBase = resolve(cwd);
-    const outBase = resolve(cwd, args.outDir);
-    try {
-      if (result.regressionTest) {
-        // Contain inside the project — never let a derived test path escape via "..".
-        const testPath = resolve(cwd, result.regressionTest.path);
-        if (!contained(cwdBase, testPath)) {
-          return { code: 1, stdout: "", stderr: "refusing to write a regression test outside the project" };
+    if (args.write) {
+      const writeFileFn = opts.writeFileFn ?? ((p: string, d: string) => writeFileSync(p, d));
+      const mkdirFn = opts.mkdirFn ?? ((p: string) => void mkdirSync(p, { recursive: true }));
+      const cwdBase = resolve(cwd);
+      const outBase = resolve(cwd, args.outDir);
+      try {
+        if (result.regressionTest) {
+          // Contain inside the project — never let a derived test path escape via "..".
+          const testPath = resolve(cwd, result.regressionTest.path);
+          if (!contained(cwdBase, testPath)) {
+            return { code: 1, stdout: "", stderr: "refusing to write a regression test outside the project" };
+          }
+          mkdirFn(dirname(testPath));
+          writeFileFn(testPath, result.regressionTest.content);
         }
-        mkdirFn(dirname(testPath));
-        writeFileFn(testPath, result.regressionTest.content);
+        // findingId is attacker-controlled (the contract only checks it's a string),
+        // so sanitize to a basename + safe charset before using it as a filename.
+        const safeId = basename(result.resolution.findingId).replace(/[^a-zA-Z0-9._-]/g, "_") || "finding";
+        const resPath = resolve(outBase, `${safeId}.resolution.json`);
+        if (!contained(outBase, resPath)) {
+          return { code: 1, stdout: "", stderr: "refusing to write the Resolution outside the out dir" };
+        }
+        mkdirFn(dirname(resPath));
+        writeFileFn(resPath, JSON.stringify(result.resolution, null, 2) + "\n");
+      } catch (e) {
+        return { code: 1, stdout: "", stderr: `write failed: ${msg(e)}` };
       }
-      // findingId is attacker-controlled (the contract only checks it's a string),
-      // so sanitize to a basename + safe charset before using it as a filename.
-      const safeId = basename(result.resolution.findingId).replace(/[^a-zA-Z0-9._-]/g, "_") || "finding";
-      const resPath = resolve(outBase, `${safeId}.resolution.json`);
-      if (!contained(outBase, resPath)) {
-        return { code: 1, stdout: "", stderr: "refusing to write the Resolution outside the out dir" };
-      }
-      mkdirFn(dirname(resPath));
-      writeFileFn(resPath, JSON.stringify(result.resolution, null, 2) + "\n");
-    } catch (e) {
-      return { code: 1, stdout: "", stderr: `write failed: ${msg(e)}` };
+    }
+
+    return { code: 0, stdout: JSON.stringify(result.resolution, null, 2) + "\n", stderr: "" };
+  } finally {
+    // Best-effort teardown of a seen-store WE built (release a live Redis client)
+    // so an in-process caller of runTriageCli doesn't leak a handle / keep the event
+    // loop alive. No-op until the memory layer's store exposes close() (flagged for
+    // Prajit); the CLI's own process.exit already covers the subprocess path.
+    if (!opts.deps) {
+      const closeable = deps.seen as { close?: () => Promise<void> };
+      if (typeof closeable.close === "function") await closeable.close().catch(() => {});
     }
   }
-
-  return { code: 0, stdout: JSON.stringify(result.resolution, null, 2) + "\n", stderr: "" };
 }
 
 async function buildDeps(env: NodeJS.ProcessEnv): Promise<TriageDeps> {
@@ -153,7 +164,8 @@ async function buildDeps(env: NodeJS.ProcessEnv): Promise<TriageDeps> {
     traceClient: createTraceClient({ env }),
     llm: createLLMClient({ env }),
     // Live cross-run dedup when REDIS_URL is reachable (Prajit's memory layer),
-    // else the in-memory fallback — offline/CI/demo-spine behaviour is unchanged.
+    // else the in-memory fallback. Output is identical offline/CI; on a live-Redis
+    // host this opens a connection — runTriageCli closes it (see the finally).
     seen: await createSeenStore({ env }),
   };
 }
@@ -161,9 +173,14 @@ async function buildDeps(env: NodeJS.ProcessEnv): Promise<TriageDeps> {
 // Run as a script (but not when imported by tests).
 const invokedPath = process.argv[1];
 if (invokedPath && import.meta.url === pathToFileURL(invokedPath).href) {
-  runTriageCli(process.argv.slice(2)).then((r) => {
-    if (r.stdout) process.stdout.write(r.stdout);
-    if (r.stderr) process.stderr.write(r.stderr.endsWith("\n") ? r.stderr : r.stderr + "\n");
-    process.exit(r.code);
-  });
+  runTriageCli(process.argv.slice(2))
+    .then((r) => {
+      if (r.stdout) process.stdout.write(r.stdout);
+      if (r.stderr) process.stderr.write(r.stderr.endsWith("\n") ? r.stderr : r.stderr + "\n");
+      process.exit(r.code);
+    })
+    .catch((e) => {
+      process.stderr.write(`fatal: ${e instanceof Error ? e.message : String(e)}\n`);
+      process.exit(1);
+    });
 }
