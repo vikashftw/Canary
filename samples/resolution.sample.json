@@ -1,0 +1,10 @@
+{
+  "_note": "SAMPLE integration fixture — the real Resolution is produced by the triage agent (Vikash).",
+  "findingId": "find_6faf2702-4414-453e-b211-451c886fa0ac",
+  "confirmed": true,
+  "rootCause": "computeTotal() in src/cart.ts sums unitPrice and ignores qty (should sum lineTotal = unitPrice*qty)",
+  "fixDiff": "--- a/src/cart.ts\n+++ b/src/cart.ts\n@@ export function computeTotal(items: CartLine[]): number {\n   let total = 0;\n   for (const line of items) {\n-    total += line.unitPrice;\n+    total += line.lineTotal;\n   }\n   return total;\n }",
+  "regressionTestPath": "tests/checkout_total.spec.ts",
+  "verified": true,
+  "status": "fixed"
+}

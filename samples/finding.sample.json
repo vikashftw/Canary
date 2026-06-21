@@ -1,0 +1,17 @@
+{
+  "id": "find_6faf2702-4414-453e-b211-451c886fa0ac",
+  "timestamp": "2026-06-21T06:49:20.237Z",
+  "source": "browser-agent",
+  "traceId": "4e231cb9da2687fdf37f6ccef0921fb3",
+  "area": "checkout",
+  "expected": "Cart total should equal sum of line items (invariant: cart total === sum(line item lineTotals)): 2× Widget @ $10 = $20",
+  "observed": "Cart total shows $10",
+  "reproSteps": [
+    "reset cart",
+    "add Widget (p1)",
+    "add Widget (p1) again",
+    "read cart total"
+  ],
+  "screenshotPath": "artifacts/find_6faf2702-4414-453e-b211-451c886fa0ac.png",
+  "severityHint": "high"
+}
