@@ -8,10 +8,12 @@
     "node": ">=20"
   },
   "scripts": {
-    "explore": "tsx run.ts"
+    "explore": "tsx run.ts",
+    "agent": "tsx stagehand-run.ts"
   },
   "dependencies": {
     "@browserbasehq/sdk": "^2.0.0",
+    "@browserbasehq/stagehand": "^3.6.0",
     "@sentry/node": "^8.47.0",
     "playwright": "^1.49.0",
     "tsx": "^4.19.2"

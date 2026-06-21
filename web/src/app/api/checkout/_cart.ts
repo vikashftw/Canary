@@ -116,6 +116,24 @@ function linesFor(sessionId: string): CartLine[] {
 }
 
 // ---------------------------------------------------------------------------
+// Bug toggle — runtime flip, no server restart needed. Stored on globalThis so
+// it survives hot-module reloads within the same process.
+//
+// Default: bug ENABLED (true) — the demo + triage engine depend on seeing it.
+// ---------------------------------------------------------------------------
+const BUG_STATE = ((
+  globalThis as { __bhBugEnabled?: { value: boolean } }
+).__bhBugEnabled ??= { value: true });
+
+export function isBugEnabled(): boolean {
+  return BUG_STATE.value;
+}
+
+export function setBugEnabled(enabled: boolean): void {
+  BUG_STATE.value = enabled;
+}
+
+// ---------------------------------------------------------------------------
 // Total computation — the one clearly-named function the demo isolates.
 //
 // It sums each line's unit price exactly once, regardless of quantity. The
@@ -123,13 +141,26 @@ function linesFor(sessionId: string): CartLine[] {
 // shows up in the rolled-up `total` once a quantity exceeds one — a silent
 // logic error that never throws, so nothing surfaces it but an oracle that
 // checks total === sum(lineTotal).
+//
+// When the bug is DISABLED (runtime toggle), the correct branch sums each
+// line's `lineTotal` (unitPrice * qty), matching the per-line math exactly.
 // ---------------------------------------------------------------------------
 export function computeTotal(lines: CartLine[]): number {
-  let total = 0;
-  for (const line of lines) {
-    total += line.unitPrice;
+  if (isBugEnabled()) {
+    // BUG: sums unitPrice once per line, ignoring qty.
+    let total = 0;
+    for (const line of lines) {
+      total += line.unitPrice;
+    }
+    return total;
+  } else {
+    // CORRECT: sum each line's lineTotal (unitPrice * qty).
+    let total = 0;
+    for (const line of lines) {
+      total += line.lineTotal;
+    }
+    return total;
   }
-  return total;
 }
 
 /**
