@@ -13,7 +13,7 @@ import type { SeenStore } from "../contracts";
 import { InMemorySeenStore } from "../contracts";
 import {
   type RedisLike,
-  tryConnectRedis,
+  sharedRedis,
 } from "./redis-client";
 
 /** Default Redis SET key holding every worked signature. */
@@ -72,7 +72,9 @@ export async function createSeenStore(
 
   if (env.REDIS_URL !== undefined) {
     const url = env.REDIS_URL || "redis://localhost:6379";
-    const client = await tryConnectRedis(url, opts.timeoutMs);
+    // SHARED, pooled connection: per-request callers (the dashboard's runEngine on
+    // every "Run demo") reuse ONE client instead of leaking a new one each call.
+    const client = await sharedRedis(url, opts.timeoutMs);
     if (client) return new RedisSeenStore(client as unknown as RedisLike, opts.key);
   }
   return new InMemorySeenStore();

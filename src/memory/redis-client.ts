@@ -83,6 +83,42 @@ export async function tryConnectRedis(
   }
 }
 
+/**
+ * Connection POOL of one: memoize the connected client per URL so per-request
+ * callers (e.g. the dashboard's `createSeenStore` on every "Run demo") REUSE a
+ * single connection instead of opening — and leaking — a new one each call. The
+ * promise is cached so concurrent first-callers share one in-flight connect; a
+ * closed connection or an unreachable miss drops the entry so the next call
+ * reconnects. `connect` is injectable for tests.
+ */
+const SHARED_REDIS = new Map<string, Promise<RedisClientType | null>>();
+
+export function sharedRedis(
+  url: string,
+  timeoutMs = 1500,
+  connect: (u: string, t: number) => Promise<RedisClientType | null> = tryConnectRedis,
+): Promise<RedisClientType | null> {
+  let pending = SHARED_REDIS.get(url);
+  if (!pending) {
+    pending = connect(url, timeoutMs).then(
+      (client) => {
+        if (!client) {
+          SHARED_REDIS.delete(url); // unreachable — don't cache the miss; allow a later retry
+        } else if (typeof (client as { on?: unknown }).on === "function") {
+          client.on("end", () => SHARED_REDIS.delete(url)); // closed → next call reconnects
+        }
+        return client;
+      },
+      () => {
+        SHARED_REDIS.delete(url); // connect threw → drop + degrade to the fallback
+        return null;
+      },
+    );
+    SHARED_REDIS.set(url, pending);
+  }
+  return pending;
+}
+
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const t = setTimeout(() => reject(new Error(`redis timeout after ${ms}ms`)), ms);
