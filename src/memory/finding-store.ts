@@ -40,6 +40,22 @@ export interface MemoryRecord {
   lastSeen: string;
 }
 
+/**
+ * The judged diagnosis to pin back onto a Sentry issue (Root-Cause Pin). The
+ * triage agent produces this; we write it onto the issue the Finding rolled into
+ * so the diagnosis lives on the same Sentry issue, not just in our dashboard.
+ */
+export interface RootCausePin {
+  /** The Finding whose issue we annotate (resolved via the `findingId` tag). */
+  findingId: string;
+  /** Human root cause: precise mechanism + file:line where known. */
+  rootCause: string;
+  /** Judge confidence 0..1, rendered into the note when present. */
+  confidence?: number;
+  /** One-line fix summary, rendered into the note when present. */
+  fixSummary?: string;
+}
+
 export interface FindingStore {
   /**
    * Log a Finding as an event on a Sentry Issue keyed by `signature(finding)`
@@ -53,8 +69,32 @@ export interface FindingStore {
    * which arms Sentry's resolved→regressed detection.
    */
   recordResolution(res: Resolution): Promise<void>;
+  /**
+   * Pin the judged root cause onto the Sentry issue this Finding rolled into, as
+   * an activity note (programmatic issue enrichment). REST-only by design — it
+   * NEVER captures a new event, so it can't re-open a resolved issue. Best-effort
+   * / no-op when the issue can't be located.
+   */
+  pinRootCause(pin: RootCausePin): Promise<void>;
   /** History for the dashboard: timeline + issue state, newest area-grouped first. */
   history(opts?: { area?: string; limit?: number }): Promise<MemoryRecord[]>;
+}
+
+/** Render a root-cause pin into a human Sentry issue note. */
+export function formatRootCauseNote(pin: RootCausePin): string {
+  const lines = [
+    "🐶 Bloodhound — root cause pinned by the triage agent.",
+    "",
+    pin.rootCause,
+  ];
+  if (typeof pin.confidence === "number" && Number.isFinite(pin.confidence)) {
+    const pct = Math.round(Math.max(0, Math.min(1, pin.confidence)) * 100);
+    lines.push("", `Confidence: ${pct}%`);
+  }
+  if (pin.fixSummary && pin.fixSummary.trim()) {
+    lines.push(`Fix: ${pin.fixSummary.trim()}`);
+  }
+  return lines.join("\n");
 }
 
 /** Stable issue id from a signature (deterministic across Fake + the pointer layer). */
@@ -95,6 +135,8 @@ export class FakeFindingStore implements FindingStore {
   private readonly issues = new Map<string, IssueAggregate>();
   /** Resolutions by findingId, last-write-wins. */
   private readonly resolutions = new Map<string, Resolution>();
+  /** Root-cause pins by findingId — the diagnosis written onto the issue. */
+  private readonly pins = new Map<string, RootCausePin>();
 
   async recordFinding(finding: Finding, sig?: string): Promise<{ issueId: string }> {
     const s = sig ?? signature(finding);
@@ -139,6 +181,17 @@ export class FakeFindingStore implements FindingStore {
       // Resolve only from a non-regressed state; a regressed issue stays surfaced.
       if (issue.state !== "regressed") issue.state = "resolved";
     }
+  }
+
+  async pinRootCause(pin: RootCausePin): Promise<void> {
+    // Mirror the live store: only pin onto an issue that exists for this finding.
+    if (!this.findIssueByFindingId(pin.findingId)) return;
+    this.pins.set(pin.findingId, pin);
+  }
+
+  /** Test helper: the root-cause pin recorded for a finding, if any. */
+  rootCausePin(findingId: string): RootCausePin | null {
+    return this.pins.get(findingId) ?? null;
   }
 
   async history(opts: { area?: string; limit?: number } = {}): Promise<MemoryRecord[]> {
@@ -286,6 +339,30 @@ export class SentryFindingStore implements FindingStore {
     if (!r.ok && r.status !== 404) {
       const body = await r.text().catch(() => "");
       throw new Error(`Sentry resolve ${r.status}: ${body.slice(0, 200)}`);
+    }
+  }
+
+  async pinRootCause(pin: RootCausePin): Promise<void> {
+    // Locate the issue via the `findingId` tag we set on capture, then POST the
+    // diagnosis as an activity note. A note enriches the issue WITHOUT capturing
+    // a new event, so it never trips the resolved→regressed transition.
+    const issue = await this.findIssueByFindingId(pin.findingId);
+    if (!issue) return;
+    const url =
+      `${this.baseUrl}/api/0/organizations/${encodeURIComponent(this.opts.org)}` +
+      `/issues/${encodeURIComponent(issue)}/comments/`;
+    const r = await this.fetchImpl(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${this.opts.authToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ text: formatRootCauseNote(pin) }),
+      signal: AbortSignal.timeout(this.opts.timeoutMs ?? 10_000),
+    });
+    if (!r.ok && r.status !== 404) {
+      const body = await r.text().catch(() => "");
+      throw new Error(`Sentry pin ${r.status}: ${body.slice(0, 200)}`);
     }
   }
 

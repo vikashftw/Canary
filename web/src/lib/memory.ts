@@ -56,14 +56,23 @@ export async function recordFindingBestEffort(finding: Finding): Promise<string 
 
 /**
  * Record the Resolution — best-effort. On `status:"fixed" && verified` this PUTs
- * `status:"resolved"` on the issue (arming resolved→regressed); otherwise it is a
- * no-op inside the store. NEVER throws.
+ * `status:"resolved"` on the issue (arming resolved→regressed). For ANY confirmed
+ * resolution it ALSO PINS the judged root cause onto the same Sentry issue as an
+ * activity note (Root-Cause Pin) — so the diagnosis lives on the issue, not just
+ * in our dashboard. Both are no-ops inside the Fake / offline. NEVER throws.
  */
 export async function recordResolutionBestEffort(resolution: Resolution): Promise<void> {
   try {
     const store = await buildStore();
     await store.recordResolution(resolution);
+    // Pin the diagnosis onto the issue (REST note — never re-opens it).
+    if (resolution.confirmed && resolution.rootCause.trim()) {
+      await store.pinRootCause({
+        findingId: resolution.findingId,
+        rootCause: resolution.rootCause,
+      });
+    }
   } catch {
-    /* resolve hiccup / offline — degrade silently. */
+    /* resolve / pin hiccup / offline — degrade silently. */
   }
 }
