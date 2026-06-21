@@ -71,5 +71,16 @@ export {
   findNearDuplicate,
   cosineSimilarity,
   parseFtSearch,
+  similarityPercent,
   DEDUP_THRESHOLD,
+  RECALL_K,
+  RECALL_THRESHOLD,
 } from "./vector-index";
+
+/* --- Redis Recall (k-NN "have we seen this bug?") ------------------ */
+export type {
+  SimilarFinding,
+  RecallResult,
+  RecallOptions,
+} from "./similar-findings";
+export { recallSimilar } from "./similar-findings";

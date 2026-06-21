@@ -99,6 +99,28 @@ export function cosineSimilarity(a: number[], b: number[]): number {
 }
 
 /* ------------------------------------------------------------------ *
+ * Recall — "have we seen this bug before?" k-NN over the SAME index.
+ * Dedup (above) asks "is this an exact dup, suppress it?"; recall asks
+ * "what are the nearest PAST findings, so the judge can reuse their fix?"
+ * ------------------------------------------------------------------ */
+
+/** Default number of nearest past findings to recall. */
+export const RECALL_K = 3;
+
+/**
+ * Recall match threshold: a nearest cosine >= this means "we've effectively seen
+ * this bug before" → surface (and offer to short-circuit to) the known fix.
+ * Looser than {@link DEDUP_THRESHOLD} (0.93) because recall WANTS reworded-but-
+ * related prior bugs, not only exact duplicates.
+ */
+export const RECALL_THRESHOLD = 0.9;
+
+/** Cosine in [-1, 1] → a whole-percent similarity in [0, 100] for display. */
+export function similarityPercent(score: number): number {
+  return Math.round(Math.max(0, Math.min(1, score)) * 100);
+}
+
+/* ------------------------------------------------------------------ *
  * Fake — in-RAM brute-force cosine. Offline, deterministic, miner-demo-able.
  * ------------------------------------------------------------------ */
 

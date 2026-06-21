@@ -32,6 +32,7 @@ import { LoopStepper } from "./LoopStepper";
 import { TracePanel } from "./TracePanel";
 import { DiffView } from "./DiffView";
 import { MemoryPanel } from "./MemoryPanel";
+import { SimilarPanel } from "./SimilarPanel";
 
 export interface RunSeed {
   finding: Finding;
@@ -169,6 +170,13 @@ export function RunController({ seed }: { seed: RunSeed }) {
           <LoopStepper steps={steps} />
           <RunTicker state={runState} live={live} error={error} startedAt={run?.startedAt} />
         </div>
+      </section>
+
+      {/* ── Redis recall: the moment a bug is caught, memory says we've seen it ── */}
+      <section className="mt-8">
+        <Reveal shown={idle || showCaught} dim={idle}>
+          <SimilarPanel active={idle || showCaught} />
+        </Reveal>
       </section>
 
       {/* ── Detail grid (reveals as the run reaches each beat) ───────────── */}
