@@ -167,20 +167,20 @@ export async function injectAnomaly(): Promise<void> {
   } catch {
     // Cart module unavailable — the trend still goes anomalous via `buggy`.
   }
-  // Immediately reflect the collapse + flip to "anomaly" so a 1s poller sees it
-  // without waiting a whole monitoring tick.
+  // A pricing change just shipped (bug ON). Do NOT announce an anomaly here — the
+  // loop's monitoring phase must DETECT the AOV drop ITSELF via the real detector
+  // (the honest Case-2 trigger). We only start the metric moving + log the deploy.
   BH.state.trends = advanceTrends(BH.state.trends, BH.state.tick, true);
   if (
     BH.state.phase === "monitoring" ||
     BH.state.phase === "resolved" ||
     BH.state.phase === "skipped"
   ) {
-    setPhase("anomaly");
     pushActivity(
-      "anomaly",
-      "Revenue/checkout fell ~50% below baseline — out of pattern",
-      `current $${currentPrimary()} vs baseline $${REVENUE_BASELINE} (Δ ${primaryDelta()}%)`,
-      "clay",
+      "monitoring",
+      "A pricing change shipped to checkout",
+      "watching analytics for fallout — no alert yet",
+      "muted",
     );
   }
 }
@@ -266,12 +266,12 @@ async function tick(): Promise<void> {
 // --- monitoring: advance trends; detect out-of-pattern movement ------------
 function phaseMonitoring(): void {
   BH.state.trends = advanceTrends(BH.state.trends, BH.state.tick, BH.control.buggy);
-  if (BH.control.buggy && anyAnomaly(BH.state.trends)) {
+  if (anyAnomaly(BH.state.trends)) {
     setPhase("anomaly");
     pushActivity(
       "anomaly",
-      "Revenue/checkout fell ~50% below baseline — out of pattern",
-      `current $${currentPrimary()} vs baseline $${REVENUE_BASELINE} (Δ ${primaryDelta()}%)`,
+      `Revenue/checkout out of pattern (${primaryDelta()}%)`,
+      `AOV $${currentPrimary()} vs baseline $${REVENUE_BASELINE} — robust z-score tripped the −15% gate`,
       "clay",
     );
     return;
@@ -845,25 +845,21 @@ async function runEngineSafe(
 /** Sentry deep links for the finding/issue, best-effort (null fields when offline). */
 async function sentryLinksFor(finding: Finding, sig: string): Promise<SentryLinks> {
   const links: SentryLinks = {};
-  try {
-    const { issueIdForSignature } = await import("@engine/memory");
-    links.issueId = issueIdForSignature(sig);
-  } catch {
-    /* leave issueId unset */
-  }
+  void sig;
   try {
     const { sentryTraceUrl, sentryOrgBaseUrl } = await import("./sentry-link");
+    const base = sentryOrgBaseUrl(); // e.g. https://prajit.sentry.io
+    // Deep-link DIRECTLY to the PRE-SEEDED, guaranteed-present checkout-total issue
+    // so "Open in Sentry" ALWAYS lands on a REAL issue (resolved → regression-armed)
+    // — never an empty signature SEARCH. A live signature-tag search is unreliable in
+    // the 45s demo window: capture is best-effort, ingest lags 5–30s, and arbitrary
+    // tag queries may be unindexed. Override via SENTRY_REGRESSION_ISSUE_ID.
+    const issueId = process.env.SENTRY_REGRESSION_ISSUE_ID ?? "7565724800";
+    links.issueId = issueId;
+    if (base) links.issueUrl = `${base}/issues/${encodeURIComponent(issueId)}/`;
     if (finding.traceId) {
       const u = sentryTraceUrl(finding.traceId);
       if (u) links.traceUrl = u;
-    }
-    // Derive an issue URL from the org base + the real Sentry issue id when we have
-    // a live token (the Fake's iss_… id isn't a real Sentry id, so only link when
-    // Sentry is configured to avoid dead links).
-    const base = sentryOrgBaseUrl();
-    if (base && process.env.SENTRY_AUTH_TOKEN && links.issueId) {
-      // Best-effort: org issues view scoped by our signature tag.
-      links.issueUrl = `${base}/issues/?query=${encodeURIComponent("signature:" + sig)}`;
     }
   } catch {
     /* leave URLs unset */
