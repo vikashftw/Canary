@@ -27,3 +27,6 @@ export { LiveLLMFixStrategy, FixError, extractDiff, looksLikeUnifiedDiff } from 
 
 export type { RegressionTest, RegressionOptions } from "./regression";
 export { generateRegressionTest, defaultRegressionTestPath, RegressionError, extractCode } from "./regression";
+
+export type { TriageDeps, TriageResult } from "./engine";
+export { triage } from "./engine";

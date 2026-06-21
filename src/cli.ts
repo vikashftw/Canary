@@ -1,0 +1,166 @@
+#!/usr/bin/env node
+/**
+ * Bloodhound triage CLI — the engine's subprocess entrypoint.
+ *
+ *   npx tsx src/cli.ts <finding.json> [--write] [--out <dir>]
+ *   cat finding.json | npx tsx src/cli.ts --stdin
+ *
+ * Reads a `Finding` (JSON), runs the triage engine, prints the `Resolution` JSON
+ * to stdout (exit 0). This is how the dashboard or a Band.ai adapter invokes
+ * triage — pure JSON in, pure JSON out (codeband's shell-out-to-CLI pattern).
+ */
+
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { basename, dirname, resolve, sep } from "node:path";
+import { pathToFileURL } from "node:url";
+
+import { isFinding, InMemorySeenStore, type Finding } from "./contracts/index";
+import { createTraceClient } from "./sentry/index";
+import { createLLMClient } from "./triage/llm";
+import { triage, type TriageDeps } from "./triage/engine";
+
+const USAGE = `bloodhound-triage — run triage on a Finding
+
+Usage:
+  bloodhound-triage <finding.json> [--write] [--out <dir>]
+  bloodhound-triage --stdin [--write] [--out <dir>]
+
+Options:
+  --write        persist the regression test + Resolution to disk
+  --out <dir>    base dir for the written Resolution (default: .bloodhound)
+  -h, --help     show this help
+
+Output: the Resolution as JSON on stdout.
+`;
+
+export interface CliOptions {
+  /** Inject engine deps (tests / custom wiring). Default: built from env. */
+  deps?: TriageDeps;
+  env?: NodeJS.ProcessEnv;
+  cwd?: string;
+  readFileFn?: (path: string) => string;
+  stdinReadFn?: () => string;
+  writeFileFn?: (path: string, data: string) => void;
+  mkdirFn?: (path: string) => void;
+}
+
+export interface CliOutcome {
+  code: number;
+  stdout: string;
+  stderr: string;
+}
+
+interface ParsedArgs {
+  input?: string;
+  stdin: boolean;
+  write: boolean;
+  outDir: string;
+  help: boolean;
+}
+
+function parseArgs(argv: string[]): ParsedArgs {
+  const args: ParsedArgs = { stdin: false, write: false, outDir: ".bloodhound", help: false };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--stdin") args.stdin = true;
+    else if (a === "--write") args.write = true;
+    else if (a === "--out") {
+      const next = argv[i + 1];
+      if (next && !next.startsWith("-")) args.outDir = next, i++;
+    }
+    else if (a === "-h" || a === "--help") args.help = true;
+    else if (a && !a.startsWith("-")) args.input ??= a;
+  }
+  return args;
+}
+
+const msg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+/** True if `target` is inside (or equal to) `base` — guards against path traversal. */
+function contained(base: string, target: string): boolean {
+  return target === base || target.startsWith(base + sep);
+}
+
+export async function runTriageCli(argv: string[], opts: CliOptions = {}): Promise<CliOutcome> {
+  const args = parseArgs(argv);
+  if (args.help) return { code: 0, stdout: USAGE, stderr: "" };
+  if (!args.input && !args.stdin) return { code: 2, stdout: "", stderr: USAGE };
+
+  const cwd = opts.cwd ?? process.cwd();
+  const readFileFn = opts.readFileFn ?? ((p: string) => readFileSync(p, "utf8"));
+  const stdinReadFn = opts.stdinReadFn ?? (() => readFileSync(0, "utf8")); // fd 0 — portable
+
+  let raw: string;
+  try {
+    raw = args.stdin ? stdinReadFn() : readFileFn(resolve(cwd, args.input!));
+  } catch (e) {
+    return { code: 1, stdout: "", stderr: `cannot read finding: ${msg(e)}` };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (e) {
+    return { code: 1, stdout: "", stderr: `invalid JSON: ${msg(e)}` };
+  }
+  if (!isFinding(parsed)) {
+    return { code: 1, stdout: "", stderr: "input is not a valid Finding (see contracts)" };
+  }
+
+  const deps = opts.deps ?? buildDeps(opts.env ?? process.env);
+  const result = await triage(parsed as Finding, deps);
+
+  if (result.kind === "duplicate") {
+    const out = { kind: "duplicate", findingId: result.findingId, signature: result.signature };
+    return { code: 0, stdout: JSON.stringify(out, null, 2) + "\n", stderr: "" };
+  }
+
+  if (args.write) {
+    const writeFileFn = opts.writeFileFn ?? ((p: string, d: string) => writeFileSync(p, d));
+    const mkdirFn = opts.mkdirFn ?? ((p: string) => void mkdirSync(p, { recursive: true }));
+    const cwdBase = resolve(cwd);
+    const outBase = resolve(cwd, args.outDir);
+    try {
+      if (result.regressionTest) {
+        // Contain inside the project — never let a derived test path escape via "..".
+        const testPath = resolve(cwd, result.regressionTest.path);
+        if (!contained(cwdBase, testPath)) {
+          return { code: 1, stdout: "", stderr: "refusing to write a regression test outside the project" };
+        }
+        mkdirFn(dirname(testPath));
+        writeFileFn(testPath, result.regressionTest.content);
+      }
+      // findingId is attacker-controlled (the contract only checks it's a string),
+      // so sanitize to a basename + safe charset before using it as a filename.
+      const safeId = basename(result.resolution.findingId).replace(/[^a-zA-Z0-9._-]/g, "_") || "finding";
+      const resPath = resolve(outBase, `${safeId}.resolution.json`);
+      if (!contained(outBase, resPath)) {
+        return { code: 1, stdout: "", stderr: "refusing to write the Resolution outside the out dir" };
+      }
+      mkdirFn(dirname(resPath));
+      writeFileFn(resPath, JSON.stringify(result.resolution, null, 2) + "\n");
+    } catch (e) {
+      return { code: 1, stdout: "", stderr: `write failed: ${msg(e)}` };
+    }
+  }
+
+  return { code: 0, stdout: JSON.stringify(result.resolution, null, 2) + "\n", stderr: "" };
+}
+
+function buildDeps(env: NodeJS.ProcessEnv): TriageDeps {
+  return {
+    traceClient: createTraceClient({ env }),
+    llm: createLLMClient({ env }),
+    seen: new InMemorySeenStore(),
+  };
+}
+
+// Run as a script (but not when imported by tests).
+const invokedPath = process.argv[1];
+if (invokedPath && import.meta.url === pathToFileURL(invokedPath).href) {
+  runTriageCli(process.argv.slice(2)).then((r) => {
+    if (r.stdout) process.stdout.write(r.stdout);
+    if (r.stderr) process.stderr.write(r.stderr.endsWith("\n") ? r.stderr : r.stderr + "\n");
+    process.exit(r.code);
+  });
+}
