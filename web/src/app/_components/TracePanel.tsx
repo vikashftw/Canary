@@ -10,14 +10,25 @@ function opTone(op: string) {
   return "bg-muted";
 }
 
+/** The judged diagnosis pinned onto the Sentry issue, surfaced before the fix. */
+export interface RootCausePinView {
+  /** The judged root cause text (also written onto the real Sentry issue). */
+  text: string;
+  /** True once it's been written back to the live Sentry issue (real run). */
+  pinned?: boolean;
+}
+
 export function TracePanel({
   trace,
   traceUrl,
+  rootCause,
 }: {
   trace: Trace;
   /** Deep-link to the REAL Sentry trace (Rec 3). Renders the "Open in Sentry"
    *  affordance ONLY when present — i.e. for a live trace, never the fixture. */
   traceUrl?: string | null;
+  /** Root-Cause Pin (Rec 3b): the diagnosis the agent pinned onto the issue. */
+  rootCause?: RootCausePinView | null;
 }) {
   const total = trace.spans.length
     ? Math.max(...trace.spans.map((s) => s.endTimestamp)) -
@@ -39,6 +50,10 @@ export function TracePanel({
           {Math.round(total * 1000)}ms total
         </span>
       </div>
+
+      {/* Root-Cause Pin: the agent's diagnosis, pinned to THIS issue, shown
+          before the fix diff renders. */}
+      {rootCause && <RootCausePinned pin={rootCause} />}
 
       {/* span waterfall */}
       <div className="space-y-2.5">
@@ -107,6 +122,38 @@ export function TracePanel({
         evidence of the silent bug.
       </p>
     </Panel>
+  );
+}
+
+/** Pull the most specific `path/file.ext(:line)` mention out of a diagnosis. */
+function suspectFromText(text: string): string | null {
+  const m = text.match(/[\w./-]+\.(?:tsx?|jsx?|mjs|cjs)(?::\d+)?/g);
+  return m && m.length ? m[m.length - 1]! : null;
+}
+
+/**
+ * Root-Cause Pin card — the agent's diagnosis, pinned to the Sentry issue. Shown
+ * inside the Sentry panel (next to "Open in Sentry") so the same diagnosis the
+ * judge wrote onto the real issue is visible here BEFORE the fix diff renders.
+ */
+function RootCausePinned({ pin }: { pin: RootCausePinView }) {
+  const suspect = suspectFromText(pin.text);
+  return (
+    <div className="mb-4 rounded-lg border border-violet/30 bg-violet/[0.06] px-3.5 py-3">
+      <div className="mb-1.5 flex flex-wrap items-center gap-2">
+        <span aria-hidden>📌</span>
+        <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-violet">
+          Root cause pinned to Sentry
+        </span>
+        {pin.pinned && <Badge tone="violet">on the issue</Badge>}
+      </div>
+      {suspect && (
+        <div className="mb-1 font-mono text-[12px] font-medium text-violet">
+          {suspect}
+        </div>
+      )}
+      <p className="text-[12.5px] leading-snug text-foreground/90">{pin.text}</p>
+    </div>
   );
 }
 

@@ -30,6 +30,7 @@ export type {
   FindingStore,
   MemoryRecord,
   IssueState,
+  RootCausePin,
   SentryFindingStoreOptions,
   CreateFindingStoreOptions,
 } from "./finding-store";
@@ -37,6 +38,7 @@ export {
   FakeFindingStore,
   SentryFindingStore,
   createFindingStore,
+  formatRootCauseNote,
   issueIdForSignature,
   mapSentryIssues,
   parseDsn,

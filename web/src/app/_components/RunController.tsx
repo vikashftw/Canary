@@ -222,9 +222,17 @@ export function RunController({ seed }: { seed: RunSeed }) {
           </Panel>
         </Reveal>
 
-        {/* Sentry trace waterfall */}
+        {/* Sentry trace waterfall + the agent's root cause, pinned to the issue */}
         <Reveal shown={idle || showTrace} dim={idle}>
-          <TracePanel trace={trace} traceUrl={traceUrl} />
+          <TracePanel
+            trace={trace}
+            traceUrl={traceUrl}
+            rootCause={
+              (idle || showTrace) && resolution.confirmed && resolution.rootCause
+                ? { text: resolution.rootCause, pinned: !idle && Boolean(traceUrl) }
+                : null
+            }
+          />
         </Reveal>
 
         {/* Root cause + fix diff */}
