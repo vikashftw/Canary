@@ -107,18 +107,26 @@ async function probeCombo(
   productId: string,
   qty: number,
 ): Promise<Probe> {
-  // Start from empty so each combo is independent and the walk is order-stable.
-  await page.request.post(APP_URL + "/api/checkout/reset");
-  // Add the product with an explicit qty in ONE call (the add route accepts qty).
-  await page.request.post(APP_URL + "/api/checkout/add", {
-    headers: { "content-type": "application/json" },
-    data: { productId, qty },
-  });
+  // Drive the cart through the app's OWN API from the CLOUD browser (page.evaluate),
+  // NOT page.request: page.request runs from THIS node process, which can't resolve a
+  // Browserbase tunnel host (ENOTFOUND), whereas the cloud browser can — and it shares
+  // the bh_sid session the UI uses. Relative URLs hit the same origin the page is on.
+  const probe = (await page.evaluate(
+    `(async () => {
+      await fetch('/api/checkout/reset', { method: 'POST' });
+      await fetch('/api/checkout/add', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ productId: ${JSON.stringify(productId)}, qty: ${qty} }),
+      });
+      const r = await fetch('/api/checkout/cart', { cache: 'no-store' });
+      const cart = await r.json();
+      return { cart, traceId: r.headers.get('x-trace-id') || cart.traceId || null };
+    })()`,
+  )) as { cart: Cart; traceId: string | null };
 
-  const res = await page.request.get(APP_URL + "/api/checkout/cart");
-  const traceId = res.headers()["x-trace-id"]; // server-provided Sentry trace
-  const cart = (await res.json()) as Cart;
-
+  const cart = probe.cart;
+  const traceId = probe.traceId ?? undefined;
   const expectedTotal = cart.items.reduce((sum, it) => sum + it.lineTotal, 0);
   const observedTotal = cart.total;
 
@@ -126,7 +134,7 @@ async function probeCombo(
     productId,
     qty,
     cart,
-    traceId,
+    ...(traceId ? { traceId } : {}),
     expectedTotal,
     observedTotal,
     violated: expectedTotal !== observedTotal,
@@ -225,15 +233,21 @@ export async function runOnce(): Promise<string | null> {
     // the walk honest against a re-based catalog without hard-coding prices.
     let productIds: string[] = [...FALLBACK_PRODUCT_IDS];
     try {
-      await page.request.post(APP_URL + "/api/checkout/reset");
-      for (const id of FALLBACK_PRODUCT_IDS) {
-        await page.request.post(APP_URL + "/api/checkout/add", {
-          headers: { "content-type": "application/json" },
-          data: { productId: id, qty: 1 },
-        });
-      }
-      const catalogRes = await page.request.get(APP_URL + "/api/checkout/cart");
-      const catalogCart = (await catalogRes.json()) as Cart;
+      // Cloud-side (page.evaluate) for the same tunnel-DNS reason as probeCombo.
+      const catalogCart = (await page.evaluate(
+        `(async () => {
+          await fetch('/api/checkout/reset', { method: 'POST' });
+          for (const id of ${JSON.stringify([...FALLBACK_PRODUCT_IDS])}) {
+            await fetch('/api/checkout/add', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ productId: id, qty: 1 }),
+            });
+          }
+          const r = await fetch('/api/checkout/cart', { cache: 'no-store' });
+          return await r.json();
+        })()`,
+      )) as Cart;
       const ids = catalogCart.items.map((i) => i.productId);
       if (ids.length > 0) productIds = ids;
       console.log(
@@ -414,13 +428,17 @@ export async function runOnce(): Promise<string | null> {
 
     // POST to the findings seam (best-effort: still mirror to disk + print marker).
     try {
-      const post = await page.request.post(APP_URL + "/api/checkout/findings", {
-        headers: { "content-type": "application/json" },
-        data: finding,
-      });
-      console.log(
-        "[explorer] POST /api/checkout/findings -> " + post.status(),
-      );
+      const status = (await page.evaluate(
+        `(async () => {
+          const r = await fetch('/api/checkout/findings', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: ${JSON.stringify(JSON.stringify(finding))},
+          });
+          return r.status;
+        })()`,
+      )) as number;
+      console.log("[explorer] POST /api/checkout/findings -> " + status);
     } catch (err) {
       console.error(
         "[explorer] POST /api/checkout/findings failed: " + String(err),

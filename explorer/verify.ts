@@ -42,6 +42,16 @@ async function main(): Promise<void> {
   if (replayUrl) console.log(`[verify] Browserbase replay: ${replayUrl}`);
   else console.log(`[verify] browser: ${cloud ? "cloud" : "local"}`);
   try {
+    // Bypass a tunnel interstitial (e.g. Pinggy's "you are about to visit" page)
+    // so the cloud browser sees the real app, not the gate. JSON map, no-op unset.
+    const extraHeaders = process.env.EXPLORER_EXTRA_HEADERS;
+    if (extraHeaders) {
+      try {
+        await page.setExtraHTTPHeaders(JSON.parse(extraHeaders) as Record<string, string>);
+      } catch {
+        /* ignore invalid EXPLORER_EXTRA_HEADERS JSON */
+      }
+    }
     await page.goto(`${base}/checkout`, { waitUntil: "domcontentloaded" });
 
     // Gate on hydration: the order summary flips from "loading cart…" to "cart
