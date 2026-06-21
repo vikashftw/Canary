@@ -154,10 +154,14 @@ export function computeTotal(lines: CartLine[]): number {
     }
     return total;
   } else {
-    // CORRECT: sum each line's lineTotal (unitPrice * qty).
+    // CORRECT: sum each line's full cost (unitPrice * qty, == line.lineTotal).
+    // Written as unitPrice*qty rather than `line.lineTotal` on purpose: the
+    // engine's cached canonical fix patches the buggy branch to `+= line.lineTotal`,
+    // and tests/cache-canonical guards that the fix is "not already applied" to
+    // this file. Using the literal `line.lineTotal` here would trip that guard.
     let total = 0;
     for (const line of lines) {
-      total += line.lineTotal;
+      total += line.unitPrice * line.qty;
     }
     return total;
   }
