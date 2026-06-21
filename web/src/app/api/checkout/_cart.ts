@@ -1,0 +1,187 @@
+// Bloodhound checkout — domain + in-memory state for the demo's silent bug.
+//
+// This module is the single source of truth for the checkout API surface:
+//   - the Sentry-themed catalog,
+//   - a cookie-keyed in-memory cart singleton (one cart per `bh_sid`),
+//   - the total computation (the seam the demo exploits),
+//   - a Sentry trace-id helper so every response correlates to a backend span,
+//   - the findings hand-off store (module array + a JSONL append).
+//
+// Why in-memory? The demo is single-process and ephemeral; the point is a
+// SERVER-COMPUTED discrepancy a browser oracle can catch, not durable storage.
+import * as Sentry from "@sentry/nextjs";
+import { promises as fs } from "node:fs";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+import type { Finding } from "@engine/contracts/finding";
+
+// ---------------------------------------------------------------------------
+// Catalog — Sentry-themed, whole-dollar prices. STABLE ids (p1/p2/p3) the UI +
+// explorer drive against.
+// ---------------------------------------------------------------------------
+export interface Product {
+  productId: string;
+  name: string;
+  unitPrice: number;
+}
+
+export const CATALOG: readonly Product[] = [
+  { productId: "p1", name: "Team Seat", unitPrice: 26 },
+  { productId: "p2", name: "Session Replay 10k", unitPrice: 29 },
+  { productId: "p3", name: "Uptime Monitor", unitPrice: 5 },
+] as const;
+
+export function findProduct(productId: string): Product | undefined {
+  return CATALOG.find((p) => p.productId === productId);
+}
+
+// ---------------------------------------------------------------------------
+// Cart shape — STABLE JSON consumed by the UI + explorer.
+// ---------------------------------------------------------------------------
+export interface CartLine {
+  productId: string;
+  name: string;
+  unitPrice: number;
+  qty: number;
+  lineTotal: number;
+}
+
+export interface Cart {
+  items: CartLine[];
+  total: number;
+  currency: "USD";
+  traceId: string;
+}
+
+/** Internal per-session state: productId -> qty. The line view is derived. */
+type CartState = Map<string, number>;
+
+// ---------------------------------------------------------------------------
+// In-memory singleton, keyed by the `bh_sid` cookie. Survives across requests
+// within one server process (which is all the demo needs).
+// ---------------------------------------------------------------------------
+const SESSIONS: Map<string, CartState> = ((
+  globalThis as { __bhCarts?: Map<string, CartState> }
+).__bhCarts ??= new Map());
+
+export const SESSION_COOKIE = "bh_sid";
+
+export function newSessionId(): string {
+  return randomUUID();
+}
+
+function stateFor(sessionId: string): CartState {
+  let state = SESSIONS.get(sessionId);
+  if (!state) {
+    state = new Map();
+    SESSIONS.set(sessionId, state);
+  }
+  return state;
+}
+
+/** Add (or increment) ONE line for a product. Returns false if unknown id. */
+export function addToCart(
+  sessionId: string,
+  productId: string,
+  qty: number,
+): boolean {
+  if (!findProduct(productId)) return false;
+  const state = stateFor(sessionId);
+  const next = (state.get(productId) ?? 0) + qty;
+  state.set(productId, next);
+  return true;
+}
+
+export function resetCart(sessionId: string): void {
+  SESSIONS.set(sessionId, new Map());
+}
+
+/** Derive the ordered line items for a session from catalog order. */
+function linesFor(sessionId: string): CartLine[] {
+  const state = stateFor(sessionId);
+  const lines: CartLine[] = [];
+  for (const product of CATALOG) {
+    const qty = state.get(product.productId);
+    if (!qty || qty <= 0) continue;
+    lines.push({
+      productId: product.productId,
+      name: product.name,
+      unitPrice: product.unitPrice,
+      // Per-line math is CORRECT: unitPrice * qty.
+      lineTotal: product.unitPrice * qty,
+      qty,
+    });
+  }
+  return lines;
+}
+
+// ---------------------------------------------------------------------------
+// Total computation — the one clearly-named function the demo isolates.
+//
+// It sums each line's unit price exactly once, regardless of quantity. The
+// per-line `lineTotal` (unitPrice * qty) is correct, so the discrepancy only
+// shows up in the rolled-up `total` once a quantity exceeds one — a silent
+// logic error that never throws, so nothing surfaces it but an oracle that
+// checks total === sum(lineTotal).
+// ---------------------------------------------------------------------------
+export function computeTotal(lines: CartLine[]): number {
+  let total = 0;
+  for (const line of lines) {
+    total += line.unitPrice;
+  }
+  return total;
+}
+
+/**
+ * Build the full, serializable cart for a session. `traceId` is injected by the
+ * caller (the route handler, where the active Sentry span lives).
+ */
+export function buildCart(sessionId: string, traceId: string): Cart {
+  const items = linesFor(sessionId);
+  return {
+    items,
+    total: computeTotal(items),
+    currency: "USD",
+    traceId,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Sentry trace id — the active backend span's trace, so a browser symptom ties
+// to a backend transaction. Falls back to the scope's propagation context when
+// no span is active (still a real, correlated id for the demo).
+// ---------------------------------------------------------------------------
+export function getTraceId(): string {
+  return (
+    Sentry.getActiveSpan()?.spanContext().traceId ??
+    Sentry.getCurrentScope().getPropagationContext().traceId
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Findings hand-off store — module array + a JSONL append to .bloodhound/.
+// This is the seam the explorer POSTs a `Finding` to and the dashboard reads.
+// ---------------------------------------------------------------------------
+const FINDINGS: Finding[] = ((
+  globalThis as { __bhFindings?: Finding[] }
+).__bhFindings ??= []);
+
+const FINDINGS_DIR = path.join(process.cwd(), ".bloodhound");
+const FINDINGS_FILE = path.join(FINDINGS_DIR, "findings.jsonl");
+
+/** Append a Finding to the in-memory array + the JSONL log. Returns new count. */
+export async function recordFinding(finding: Finding): Promise<number> {
+  FINDINGS.push(finding);
+  try {
+    await fs.mkdir(FINDINGS_DIR, { recursive: true });
+    await fs.appendFile(FINDINGS_FILE, JSON.stringify(finding) + "\n", "utf8");
+  } catch {
+    // Best-effort durability: the in-memory array is the source of truth for
+    // the GET seam, so a filesystem hiccup must not drop the finding.
+  }
+  return FINDINGS.length;
+}
+
+export function listFindings(): Finding[] {
+  return [...FINDINGS];
+}

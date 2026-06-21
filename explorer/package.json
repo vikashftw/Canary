@@ -1,0 +1,18 @@
+{
+  "name": "bloodhound-explorer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Bloodhound browser explorer — drives the checkout app, asserts the cart-total invariant, and files a Finding on violation.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "explore": "tsx run.ts"
+  },
+  "dependencies": {
+    "@browserbasehq/sdk": "^2.0.0",
+    "playwright": "^1.49.0",
+    "tsx": "^4.19.2"
+  }
+}
