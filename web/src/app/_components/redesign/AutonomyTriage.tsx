@@ -148,6 +148,85 @@ function LivenessRow({ liveness }: { liveness: Liveness }) {
   );
 }
 
+function SentryEvidenceChain({
+  finding,
+  liveness,
+  verified,
+}: {
+  finding?: CurrentFinding;
+  liveness?: Liveness;
+  verified: boolean;
+}) {
+  const traceLabel = finding?.traceId
+    ? `trace ${finding.traceId.slice(0, 8)}…`
+    : liveness?.trace === "live"
+      ? "live trace linked"
+      : "fixture trace fallback";
+  const cards = [
+    {
+      title: "1 · anomaly signal",
+      body: "Long-running watcher sees checkout AOV fall out of pattern; no exception is required.",
+      tone: "clay" as const,
+    },
+    {
+      title: "2 · Sentry trace",
+      body: `${traceLabel} connects the browser symptom to backend checkout context.`,
+      tone: liveness?.trace === "live" ? "green" as const : "muted" as const,
+    },
+    {
+      title: "3 · issue lifecycle",
+      body: verified ? "Fingerprint is resolved after the verified fix; same fingerprint later becomes regressed in Sentry." : "Fingerprint groups recurrences into one issue; resolve/regress is Sentry's state machine.",
+      tone: verified ? "green" as const : "muted" as const,
+    },
+    {
+      title: "4 · memory split",
+      body: "Redis is hot recall for signatures; Sentry is the durable record of evidence, notes, and state.",
+      tone: liveness?.seen === "redis" ? "green" as const : "muted" as const,
+    },
+  ];
+  return (
+    <div
+      style={{
+        margin: "0 0 16px",
+        display: "grid",
+        gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+        gap: 10,
+      }}
+    >
+      {cards.map((card) => {
+        const active = card.tone === "clay";
+        const good = card.tone === "green";
+        return (
+          <div
+            key={card.title}
+            style={{
+              border: `1px solid ${active ? C.clayBorder : good ? C.greenBorder : C.border}`,
+              background: active ? C.clayBgSoft : good ? C.greenBgSoft : C.card2,
+              borderRadius: 10,
+              padding: 12,
+              minHeight: 96,
+            }}
+          >
+            <div
+              style={{
+                font: `700 9.5px/1 ${MONO}`,
+                letterSpacing: "0.12em",
+                textTransform: "uppercase",
+                color: active ? C.clay : good ? C.green : C.muted,
+              }}
+            >
+              {card.title}
+            </div>
+            <p style={{ margin: "8px 0 0", font: `400 11.5px/1.45 ${SANS}`, color: C.ink }}>
+              {card.body}
+            </p>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 // ── pending (no resolution yet) ───────────────────────────────────────────
 function PendingState({
   phase,
@@ -273,6 +352,8 @@ export function AutonomyTriage({
       {/* body */}
       {resolution ? (
         <div style={{ padding: 18 }}>
+          <SentryEvidenceChain finding={finding} liveness={liveness} verified={verified} />
+
           {/* status chips */}
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 14 }}>
             <span

@@ -195,7 +195,7 @@ export function AgentActivityFeed({
           </div>
         ) : (
           list.map((e, i) => (
-            <Row key={e.id ?? i} e={e} isLast={i === list.length - 1} />
+            <Row key={`${e.id ?? "activity"}-${e.ts ?? i}-${i}`} e={e} isLast={i === list.length - 1} />
           ))
         )}
       </div>

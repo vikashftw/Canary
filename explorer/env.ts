@@ -9,8 +9,8 @@
  *  - SHELL WINS. Keys already present in `process.env` are never overwritten, so
  *    `APP_URL=https://x.trycloudflare.com npm run explore` still overrides the
  *    file (this is how you point the cloud browser at a public tunnel).
- *  - We search explorer/.env first, then the repo-root `21/.env` (where the keys
- *    actually live today). First file to define a key wins over later files.
+ *  - We search explorer/.env.local, explorer/.env, then repo-root `21/.env.local`
+ *    and `21/.env`. First file to define a key wins over later files.
  *
  * Import this FIRST in run.ts so it runs before any `process.env.*` is read.
  */
@@ -18,8 +18,10 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const CANDIDATES = [
-  new URL("./.env", import.meta.url), // explorer/.env (if a local one exists)
-  new URL("../.env", import.meta.url), // repo-root 21/.env (keys live here)
+  new URL("./.env.local", import.meta.url), // explorer/.env.local (if local overrides exist)
+  new URL("./.env", import.meta.url), // explorer/.env
+  new URL("../.env.local", import.meta.url), // repo-root 21/.env.local
+  new URL("../.env", import.meta.url), // repo-root 21/.env
 ];
 
 for (const url of CANDIDATES) {

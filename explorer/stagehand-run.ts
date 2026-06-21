@@ -6,8 +6,8 @@
  *     cart total === sum(line item lineTotals)
  *
  * This agent drives the REAL checkout UI in a Browserbase CLOUD browser
- * (watchable via the Live View URL printed below) using Stagehand natural-
- * language actions, then an authoritative DETERMINISTIC oracle reads the server
+ * (watchable via the Live View URL printed below), then an authoritative
+ * DETERMINISTIC oracle reads the server
  * cart API and catches the silent cart-total bug. Reasoning is recorded into
  * Sentry as breadcrumbs. On violation, a Finding is filed EXACTLY like the
  * deterministic explorer (run.ts) does.
@@ -24,7 +24,6 @@ import {
   installCursor,
   cursorGlide,
   cursorClickFx,
-  cursorPointAndClick,
 } from "./cursor.js";
 
 // TYPE-ONLY import — we never edit or redefine the frozen contract.
@@ -46,6 +45,27 @@ function requireEnv(name: string): string {
     process.exit(1);
   }
   return val;
+}
+
+async function clickSelector(page: any, selector: string): Promise<void> {
+  await page.waitForSelector(selector, { timeout: 10_000 });
+  for (let i = 0; i < 40; i++) {
+    const enabled = await page.evaluate((sel: string) => {
+      const el = document.querySelector(sel);
+      if (!(el instanceof HTMLElement)) return false;
+      return !(el instanceof HTMLButtonElement) || !el.disabled;
+    }, selector);
+    if (enabled) break;
+    await page.waitForTimeout(150);
+  }
+  await cursorGlide(page, selector);
+  await page.evaluate((sel: string) => {
+    const el = document.querySelector(sel);
+    if (!(el instanceof HTMLElement)) throw new Error("missing clickable " + sel);
+    el.click();
+  }, selector);
+  await cursorClickFx(page);
+  await page.waitForTimeout(350);
 }
 
 // ---- LLM model + key (provider-agnostic) ------------------------------------
@@ -78,7 +98,7 @@ function defaultModel(): string {
   if (e.GEMINI_API_KEY ?? e.GOOGLE_API_KEY ?? e.GOOGLE_GENERATIVE_AI_API_KEY)
     return "google/gemini-2.5-flash";
   if (e.OPENAI_API_KEY) return "openai/gpt-4o-mini";
-  if (e.ANTHROPIC_API_KEY) return "anthropic/claude-sonnet-4-6";
+  if (e.ANTHROPIC_API_KEY) return e.ANTHROPIC_MODEL ? `anthropic/${e.ANTHROPIC_MODEL}` : "anthropic/claude-haiku-4-5";
   return "google/gemini-2.5-flash"; // fails the key check below with guidance
 }
 
@@ -264,6 +284,14 @@ async function main(): Promise<void> {
     // V3 waitForSelector uses `timeout` (ms), confirmed in page.d.ts.
     await page.waitForSelector("[data-testid=reset]", { timeout: 20_000 });
 
+    try {
+      await page.evaluate(() => {
+        document.documentElement.style.setProperty("zoom", "0.9");
+        document.body.style.setProperty("zoom", "0.9");
+      });
+    } catch {
+    }
+
     // Inject the synthetic mouse cursor into the recorded page so every click is
     // visible (clean glide + ripple) in the live view and the replay. Purely
     // cosmetic and fully best-effort — see explorer/cursor.ts.
@@ -275,54 +303,14 @@ async function main(): Promise<void> {
 
     // 1. Reset the cart.
     reasoning.action("reset cart to empty");
-    // Cursor glides to the (known) Reset control so the travel is visible no
-    // matter how the LLM resolves the element; the ripple fires once it clicks.
-    await cursorGlide(page, '[data-testid="reset"]');
-    try {
-      const [resetAction] = await stagehand.observe(
-        "find the Reset button that clears the cart",
-      );
-      if (resetAction) {
-        await stagehand.act(resetAction);
-      } else {
-        // observe found nothing — try a direct instruction
-        await stagehand.act("click the Reset button");
-      }
-      await cursorClickFx(page);
-    } catch {
-      // LLM act failed — fall back to deterministic click WITH the visible
-      // glide + ripple + real DOM click in one step.
-      console.warn("[agent] stagehand.act reset failed, falling back to direct click");
-      await cursorPointAndClick(page, '[data-testid="reset"]', true);
-    }
+    await clickSelector(page, '[data-testid="reset"]');
     // Wait for cart-total to be present (reset complete).
     await page.waitForSelector("[data-testid=cart-total]", { timeout: 10_000 });
 
     // 2. Add Team Seat twice.
     reasoning.action("add Team Seat x2 (qty -> 2)");
     for (let i = 0; i < 2; i++) {
-      await cursorGlide(page, '[data-testid="add-p1"]');
-      try {
-        const [addAction] = await stagehand.observe(
-          "find the Add to cart button for the Team Seat plan",
-        );
-        if (addAction) {
-          await stagehand.act(addAction);
-        } else {
-          await stagehand.act(
-            "click the Add to cart button for the Team Seat plan",
-          );
-        }
-        await cursorClickFx(page);
-      } catch {
-        // LLM act failed — deterministic fallback with the visible glide+click.
-        console.warn(
-          "[agent] stagehand.act add-p1 failed (iteration " +
-            (i + 1) +
-            "), falling back to direct click",
-        );
-        await cursorPointAndClick(page, '[data-testid="add-p1"]', true);
-      }
+      await clickSelector(page, '[data-testid="add-p1"]');
     }
 
     // Wait for the cart to reflect qty=2: line-item present with "2" in line-qty.
@@ -437,7 +425,7 @@ async function main(): Promise<void> {
       reproSteps: [
         "Open " + APP_URL + "/checkout",
         "Click Reset to clear the cart",
-        "Click Add to cart (Team Seat) — Stagehand natural-language act()",
+        "Click Add to cart (Team Seat) in the Browserbase session",
         "Click Add to cart (Team Seat) again — qty becomes 2",
         "Read GET /api/checkout/cart",
         "Compare cart.total against the sum of each line's lineTotal",

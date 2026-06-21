@@ -51,6 +51,7 @@ function coerceState(raw: unknown): AutonomyState | null {
     // crash a `.map`. Optional scalar/object fields pass through untouched.
     trends: Array.isArray(o.trends) ? o.trends : base.trends,
     activity: Array.isArray(o.activity) ? o.activity : base.activity,
+    redisLog: Array.isArray(o.redisLog) ? o.redisLog : base.redisLog,
     memory: Array.isArray(o.memory) ? o.memory : base.memory,
     phase: o.phase ?? base.phase,
     tick: typeof o.tick === "number" ? o.tick : base.tick,

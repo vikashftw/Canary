@@ -29,9 +29,7 @@ import { AutonomyTopBar } from "./AutonomyTopBar";
 import { TrendChart } from "./TrendChart";
 import { AgentActivityFeed } from "./AgentActivityFeed";
 import { AutonomySpine } from "./AutonomySpine";
-import { AutonomyExploration } from "./AutonomyExploration";
 import { AutonomyTriage } from "./AutonomyTriage";
-import { AutonomyBrowser } from "./AutonomyBrowser";
 import { AutonomyMemory } from "./AutonomyMemory";
 import { DashboardFooter } from "./DashboardFooter";
 
@@ -78,19 +76,7 @@ export function Dashboard() {
           <AutonomySpine phase={state.phase} />
         </div>
 
-        {/* THE MOAT — autonomous UI testing log (what it's asserting) + the live
-            browser window (the actual browser). Side by side: the exploration log
-            is always-on and reliable; the iframe lights up when a tunnel is live. */}
-        <div style={{ marginTop: 16, display: "grid", gridTemplateColumns: "1.05fr 1fr", gap: 16, alignItems: "stretch" }}>
-          <AutonomyExploration state={state} />
-          <AutonomyBrowser
-            liveViewUrl={state.liveViewUrl}
-            phase={state.phase}
-            running={state.running}
-          />
-        </div>
-
-        {/* TRIAGE (real fix) — full width below the exploration that found it */}
+        {/* TRIAGE (real fix) — full width for the analytics anomaly case */}
         <div style={{ marginTop: 16 }}>
           <AutonomyTriage
             resolution={state.resolution}
@@ -102,7 +88,7 @@ export function Dashboard() {
 
         {/* LONG-HORIZON MEMORY (full width) */}
         <div style={{ marginTop: 16 }}>
-          <AutonomyMemory memory={state.memory} sentry={state.sentry} />
+          <AutonomyMemory memory={state.memory} redisLog={state.redisLog} sentry={state.sentry} />
         </div>
 
         {/* FOOTER */}

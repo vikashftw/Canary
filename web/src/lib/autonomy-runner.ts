@@ -28,6 +28,7 @@ import type {
   ExplorationStep,
   Liveness,
   MemoryRecord,
+  RedisLogEntry,
   SentryLinks,
   Tone,
 } from "./autonomy-types";
@@ -50,6 +51,7 @@ import type { Finding, Resolution } from "@engine/contracts";
 // ---------------------------------------------------------------------------
 const TICK_MS = 1200; // loop cadence; a ~1s poller sees ~one phase per poll
 const ACTIVITY_CAP = 50; // rolling decision-log length (oldest→newest)
+const REDIS_LOG_CAP = 24;
 const SCENARIO_SESSION = "__bh_autonomy_scenario"; // dedicated cart session id
 
 // ---------------------------------------------------------------------------
@@ -78,6 +80,8 @@ interface Control {
   epoch: number;
   /** Tick before which monitoring won't re-trigger (post-resolve recovery cooldown). */
   resumeAt: number;
+  activitySeq: number;
+  redisLogSeq: number;
 }
 
 interface Singleton {
@@ -107,6 +111,8 @@ const BH: Singleton = ((
     liveness: null,
     epoch: EPOCH,
     resumeAt: 0,
+    activitySeq: 0,
+    redisLogSeq: 0,
   },
 });
 
@@ -116,6 +122,8 @@ const BH: Singleton = ((
 
 /** The whole observable state of the agent — returned by GET /api/autonomy/status. */
 export function getAutonomyState(): AutonomyState {
+  const publicUrl = process.env.PUBLIC_APP_URL?.trim();
+  if (publicUrl) BH.state.liveViewUrl = publicUrl;
   return BH.state;
 }
 
@@ -125,6 +133,7 @@ export function getAutonomyState(): AutonomyState {
  * agent AUTO-RUN — the dashboard's first poll arms it; no human click.
  */
 export function startAutonomy(): void {
+  seedSentryLink(); // always-on "Open in Sentry" deep link, present from first paint
   // Already running THIS code → no-op. But if the interval belongs to a stale
   // module epoch (Next HMR reloaded this file under the surviving singleton),
   // tear the old one down so the freshly-loaded `tick` closure takes over.
@@ -271,6 +280,7 @@ async function tick(): Promise<void> {
 
 // --- monitoring: advance trends; detect out-of-pattern movement ------------
 function phaseMonitoring(): void {
+  seedSentryLink(); // keep the Open-in-Sentry link present (re-seeds after a reset)
   BH.state.trends = advanceTrends(BH.state.trends, BH.state.tick, BH.control.buggy);
   if (BH.state.tick >= BH.control.resumeAt && anyAnomaly(BH.state.trends)) {
     setPhase("anomaly");
@@ -615,13 +625,21 @@ async function forgetScenarioSignature(): Promise<void> {
   const sig = await scenarioSignature();
   if (!sig) return;
   const url = process.env.REDIS_URL;
-  if (!url) return; // offline / in-memory store — nothing durable to forget
+  if (!url) {
+    pushRedisLog("FALLBACK", "bh:seen", sig, "fallback", "reset requested; REDIS_URL unset, so no durable key was cleared");
+    return;
+  }
   try {
     const { tryConnectRedis, SEEN_KEY } = await import("@engine/memory");
+    pushRedisLog("CONNECT", SEEN_KEY, undefined, "pending", "reset is probing Redis before clearing the demo signature");
     const client = await tryConnectRedis(url, 1500);
-    if (!client) return;
+    if (!client) {
+      pushRedisLog("SREM", SEEN_KEY, sig, "error", "reset could not reach Redis; stale bh:seen may still exist");
+      return;
+    }
     try {
       await client.sRem(SEEN_KEY, sig);
+      pushRedisLog("SREM", SEEN_KEY, sig, "ok", "reset cleared the scenario signature from Redis seen-store");
     } finally {
       try {
         await client.disconnect();
@@ -630,7 +648,7 @@ async function forgetScenarioSignature(): Promise<void> {
       }
     }
   } catch {
-    /* redis module / connection hiccup — reset stays best-effort */
+    pushRedisLog("SREM", "bh:seen", sig, "error", "reset could not clear Redis seen-store; continuing best-effort");
   }
 }
 
@@ -779,12 +797,30 @@ async function recallKnown(sig: string): Promise<RecallOutcome> {
   let seenInStore = false;
   let seenBacking: "redis" | "memory" = process.env.REDIS_URL ? "redis" : "memory";
   try {
-    const { createSeenStore, RedisSeenStore } = await import("@engine/memory");
+    const { createSeenStore, RedisSeenStore, SEEN_KEY } = await import("@engine/memory");
+    if (process.env.REDIS_URL) {
+      pushRedisLog("CONNECT", SEEN_KEY, undefined, "pending", "probing Redis reachability for exact-signature recall");
+    }
     const seen = await createSeenStore({ env: process.env });
     seenBacking = seen instanceof RedisSeenStore ? "redis" : "memory";
+    pushRedisLog(
+      seenBacking === "redis" ? "CONNECT" : "FALLBACK",
+      SEEN_KEY,
+      undefined,
+      seenBacking === "redis" ? "ok" : "fallback",
+      seenBacking === "redis" ? "using RedisSeenStore for this recall" : "Redis unavailable/unset; using process-local SeenStore",
+    );
     seenInStore = await seen.seen(sig);
+    pushRedisLog(
+      "SISMEMBER",
+      SEEN_KEY,
+      sig,
+      seenInStore ? "hit" : "miss",
+      `${seenBacking === "redis" ? "Redis" : "memory"} exact lookup for ${shortSig(sig)} → ${seenInStore ? "seen" : "not seen"}`,
+    );
   } catch {
     seenInStore = false; // store unreachable → no corroboration, fall back to memory
+    pushRedisLog("SISMEMBER", "bh:seen", sig, "error", "seen-store recall failed; continuing with in-session memory");
   }
 
   // Known ⇒ the agent itself has already RESOLVED this signature this session
@@ -810,11 +846,19 @@ async function rememberResolved(
 ): Promise<void> {
   // Redis/in-memory seen-store — THE dedup record the next inject reads.
   try {
-    const { createSeenStore } = await import("@engine/memory");
+    const { createSeenStore, RedisSeenStore, SEEN_KEY } = await import("@engine/memory");
     const seen = await createSeenStore({ env: process.env });
+    const seenBacking = seen instanceof RedisSeenStore ? "redis" : "memory";
     await seen.remember(sig);
+    pushRedisLog(
+      "SADD",
+      SEEN_KEY,
+      sig,
+      seenBacking === "redis" ? "ok" : "fallback",
+      seenBacking === "redis" ? "persisted resolved signature for future recurrence recall" : "remembered signature in process-local fallback only",
+    );
   } catch {
-    /* seen-store unreachable — in-state memory[] still records it */
+    pushRedisLog("SADD", "bh:seen", sig, "error", "seen-store write failed; dashboard memory still records the resolution");
   }
 
   // Sentry finding store — record + resolve + pin (live iff Sentry env present).
@@ -849,6 +893,26 @@ async function runEngineSafe(
       liveness: { trace: "fixture", llm: "cached", seen: "memory", source: "cached-fallback" },
     };
   }
+}
+
+/**
+ * Seed the always-on "Open in Sentry" deep link to the PRE-SEEDED regression issue
+ * (7565724800) so the button is present from the FIRST paint — not only after a
+ * resolve. Sync + idempotent (no-op once set); safe to call every tick. The resolve
+ * path later enriches `state.sentry` with a real `traceUrl`.
+ */
+function seedSentryLink(): void {
+  if (BH.state.sentry?.issueUrl) return;
+  const issueId = process.env.SENTRY_REGRESSION_ISSUE_ID ?? "7565724800";
+  const explicit = process.env.SENTRY_URL?.trim();
+  const org = process.env.SENTRY_ORG?.trim();
+  const base = explicit ? explicit.replace(/\/+$/, "") : org ? `https://${org}.sentry.io` : null;
+  if (!base) return;
+  BH.state.sentry = {
+    ...(BH.state.sentry ?? {}),
+    issueId,
+    issueUrl: `${base}/issues/${encodeURIComponent(issueId)}/`,
+  };
 }
 
 /** Sentry deep links for the finding/issue, best-effort (null fields when offline). */
@@ -901,16 +965,42 @@ function pushActivity(
   tone: Tone,
 ): void {
   const entry: AgentActivity = {
-    id: `act_${BH.state.tick}_${BH.state.activity.length}`,
+    id: `act_${BH.state.tick}_${BH.control.activitySeq ?? 0}`,
     ts: new Date().toISOString(),
     phase,
     title,
     detail,
     tone,
   };
+  BH.control.activitySeq = (BH.control.activitySeq ?? 0) + 1;
   BH.state.activity.push(entry);
   if (BH.state.activity.length > ACTIVITY_CAP) {
     BH.state.activity.splice(0, BH.state.activity.length - ACTIVITY_CAP);
+  }
+}
+
+function pushRedisLog(
+  op: RedisLogEntry["op"],
+  key: string,
+  signature: string | undefined,
+  status: RedisLogEntry["status"],
+  detail: string,
+): void {
+  BH.state.redisLog ??= [];
+  const entry: RedisLogEntry = {
+    id: `redis_${BH.state.tick}_${BH.control.redisLogSeq ?? 0}`,
+    ts: new Date().toISOString(),
+    phase: BH.state.phase,
+    op,
+    key,
+    ...(signature ? { signature } : {}),
+    status,
+    detail,
+  };
+  BH.control.redisLogSeq = (BH.control.redisLogSeq ?? 0) + 1;
+  BH.state.redisLog.push(entry);
+  if (BH.state.redisLog.length > REDIS_LOG_CAP) {
+    BH.state.redisLog.splice(0, BH.state.redisLog.length - REDIS_LOG_CAP);
   }
 }
 

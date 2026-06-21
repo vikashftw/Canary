@@ -17,11 +17,39 @@
 // Sentry tie-in.
 
 import Link from "next/link";
+import * as Sentry from "@sentry/nextjs";
 import { useCallback, useEffect, useState } from "react";
 import { Panel, Badge, Stat } from "@/app/_components/ui";
 import { ProductCard } from "./_components/ProductCard";
 import { CartPanel } from "./_components/CartPanel";
 import { CATALOG, type Cart } from "./_components/types";
+
+function recordCheckoutEvidence(cart: Cart, action: string): void {
+  const expectedTotal = cart.items.reduce((sum, item) => sum + item.lineTotal, 0);
+  Sentry.addBreadcrumb({
+    category: "checkout",
+    level: "info",
+    message: action,
+    data: { total: cart.total, expectedTotal, traceId: cart.traceId },
+  });
+  if (cart.items.length === 0 || expectedTotal === cart.total) return;
+  Sentry.withScope((scope) => {
+    scope.setTag("area", "checkout");
+    scope.setTag("source", "checkout-browser");
+    scope.setTag("traceId", cart.traceId);
+    scope.setContext("checkout", {
+      observedTotal: cart.total,
+      expectedTotal,
+      itemCount: cart.items.length,
+      units: cart.items.reduce((sum, item) => sum + item.qty, 0),
+    });
+    scope.setFingerprint(["checkout-total-mismatch-browser"]);
+    Sentry.captureMessage(
+      `[checkout] browser saw total $${cart.total} but line items sum to $${expectedTotal}`,
+      "error",
+    );
+  });
+}
 
 export default function CheckoutPage() {
   const [cart, setCart] = useState<Cart | null>(null);
@@ -35,6 +63,7 @@ export default function CheckoutPage() {
       const res = await fetch("/api/checkout/cart", { cache: "no-store" });
       if (!res.ok) throw new Error(`GET cart ${res.status}`);
       const data = (await res.json()) as Cart;
+      recordCheckoutEvidence(data, "GET /api/checkout/cart");
       setCart(data);
       setError(null);
     } catch (err) {
@@ -63,6 +92,7 @@ export default function CheckoutPage() {
         });
         if (!res.ok) throw new Error(`POST add ${res.status}`);
         const data = (await res.json()) as Cart;
+        recordCheckoutEvidence(data, `POST /api/checkout/add ${productId}`);
         setCart(data);
         setError(null);
       } catch (err) {
@@ -82,6 +112,7 @@ export default function CheckoutPage() {
       const res = await fetch("/api/checkout/reset", { method: "POST" });
       if (!res.ok) throw new Error(`POST reset ${res.status}`);
       const data = (await res.json()) as Cart;
+      recordCheckoutEvidence(data, "POST /api/checkout/reset");
       setCart(data);
       setError(null);
     } catch (err) {
@@ -103,7 +134,7 @@ export default function CheckoutPage() {
       <header className="bh-rise flex flex-wrap items-center gap-2.5">
         <BloodhoundMark />
         <span className="font-mono text-[13px] font-semibold tracking-[0.2em] text-foreground">
-          BLOODHOUND
+          CANARY
         </span>
         <span className="font-mono text-[12px] text-muted">/ checkout</span>
         <span className="ml-1 inline-flex items-center gap-1.5 rounded-full border border-muted/30 bg-panel-2 px-2 py-0.5 font-mono text-[10px] text-muted">

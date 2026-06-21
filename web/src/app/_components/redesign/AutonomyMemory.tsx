@@ -15,15 +15,29 @@
 import { C, SANS, MONO } from "./theme";
 import {
   type MemoryRecord,
+  type RedisLogEntry,
   type SentryLinks,
 } from "../../../lib/autonomy-types";
 
 type Status = MemoryRecord["status"];
 
+const SENTRY_PURPLE = "#362D59";
+const SENTRY_PURPLE_BG = "rgba(54,45,89,0.10)";
+const SENTRY_PURPLE_BORDER = "rgba(54,45,89,0.38)";
+
 const STATUS_TOKENS: Record<Status, { border: string; bg: string; color: string }> = {
   open: { border: C.clayBorder, bg: C.clayBg, color: C.clay },
   resolved: { border: C.greenBorder, bg: C.greenBg, color: C.green },
   regressed: { border: C.clayBorder2, bg: C.clayBgStrong, color: C.clay },
+};
+
+const REDIS_STATUS_TOKENS: Record<RedisLogEntry["status"], { border: string; bg: string; color: string }> = {
+  pending: { border: C.border, bg: C.card2, color: C.faint },
+  hit: { border: C.greenBorder, bg: C.greenBg, color: C.green },
+  miss: { border: C.clayBorder, bg: C.clayBgSoft, color: C.clay },
+  ok: { border: C.greenBorder, bg: C.greenBg, color: C.green },
+  fallback: { border: C.border2, bg: C.card2, color: C.muted },
+  error: { border: C.clayBorder2, bg: C.clayBgStrong, color: C.clay },
 };
 
 function ExternalLinkIcon() {
@@ -151,14 +165,85 @@ function MemoryRow({ rec }: { rec: MemoryRecord }) {
   );
 }
 
+function RedisLogRow({ entry }: { entry: RedisLogEntry }) {
+  const tok = REDIS_STATUS_TOKENS[entry.status] ?? REDIS_STATUS_TOKENS.pending;
+  return (
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns: "92px minmax(0, 1fr) auto",
+        gap: 10,
+        alignItems: "center",
+        padding: "8px 10px",
+        borderRadius: 9,
+        border: `1px solid ${C.border}`,
+        background: C.card2,
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}>
+        <code style={{ font: `700 10px/1 ${MONO}`, color: C.ink }}>{entry.op}</code>
+        <span style={{ font: `400 10px/1 ${MONO}`, color: C.faint }}>{relTime(entry.ts)}</span>
+      </div>
+      <div style={{ minWidth: 0 }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            minWidth: 0,
+            font: `400 11px/1.35 ${MONO}`,
+            color: C.muted,
+          }}
+        >
+          <span style={{ color: C.ink }}>{entry.key}</span>
+          {entry.signature ? <span title={entry.signature}>{short(entry.signature)}</span> : null}
+        </div>
+        <div
+          style={{
+            marginTop: 3,
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+            font: `400 11.5px/1.35 ${SANS}`,
+            color: C.muted,
+          }}
+          title={entry.detail}
+        >
+          {entry.detail}
+        </div>
+      </div>
+      <span
+        style={{
+          justifySelf: "end",
+          display: "inline-flex",
+          alignItems: "center",
+          border: `1px solid ${tok.border}`,
+          background: tok.bg,
+          borderRadius: 999,
+          padding: "4px 8px",
+          font: `600 9.5px/1 ${MONO}`,
+          color: tok.color,
+          textTransform: "uppercase",
+          letterSpacing: "0.04em",
+        }}
+      >
+        {entry.status}
+      </span>
+    </div>
+  );
+}
+
 export function AutonomyMemory({
   memory,
+  redisLog,
   sentry,
 }: {
   memory: MemoryRecord[];
+  redisLog: RedisLogEntry[];
   sentry?: SentryLinks;
 }) {
   const list = Array.isArray(memory) ? memory : [];
+  const logs = Array.isArray(redisLog) ? redisLog.slice(-8) : [];
   // FIX: only a REAL Sentry URL — never href="#".
   const sentryHref = sentry?.issueUrl || sentry?.traceUrl || null;
 
@@ -216,11 +301,12 @@ export function AutonomyMemory({
               display: "inline-flex",
               alignItems: "center",
               gap: 6,
-              border: `1px solid ${C.border2}`,
+              border: `1px solid ${SENTRY_PURPLE_BORDER}`,
+              background: SENTRY_PURPLE_BG,
               borderRadius: 999,
               padding: "5px 10px",
-              font: `500 11px/1 ${MONO}`,
-              color: C.muted,
+              font: `600 11px/1 ${MONO}`,
+              color: SENTRY_PURPLE,
               textDecoration: "none",
             }}
           >
@@ -244,7 +330,7 @@ export function AutonomyMemory({
               padding: "0 18px",
             }}
           >
-            No confirmed bugs yet. Bloodhound fingerprints each finding and stores root
+            No confirmed bugs yet. Canary fingerprints each finding and stores root
             cause, fix, Sentry context, and recurrence history here.
           </div>
         ) : (
@@ -273,6 +359,51 @@ export function AutonomyMemory({
           </div>
         )}
 
+        <div
+          style={{
+            marginTop: 16,
+            paddingTop: 15,
+            borderTop: `1px solid ${C.border}`,
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
+            <span style={{ height: 6, width: 6, borderRadius: 999, background: C.faint, flexShrink: 0 }} />
+            <span
+              style={{
+                font: `600 10px/1 ${MONO}`,
+                letterSpacing: "0.14em",
+                textTransform: "uppercase",
+                color: C.muted,
+              }}
+            >
+              Redis wire log · exact memory ops
+            </span>
+            <span style={{ marginLeft: "auto", font: `400 10.5px/1 ${MONO}`, color: C.faint }}>
+              SISMEMBER · SADD · SREM
+            </span>
+          </div>
+          {logs.length === 0 ? (
+            <div
+              style={{
+                border: `1px dashed ${C.border2}`,
+                borderRadius: 10,
+                padding: "12px 14px",
+                font: `400 12px/1.45 ${SANS}`,
+                color: C.faint,
+                background: C.card2,
+              }}
+            >
+              Waiting for recall/write traffic. Inject the anomaly to show Redis lookup and remember ops here.
+            </div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {logs.map((entry) => (
+                <RedisLogRow key={entry.id} entry={entry} />
+              ))}
+            </div>
+          )}
+        </div>
+
         {/* footer note */}
         <p
           style={{
@@ -283,7 +414,7 @@ export function AutonomyMemory({
             color: C.muted,
           }}
         >
-          Redis is Bloodhound&rsquo;s long-horizon institutional memory — not a cache. It lets the
+          Redis is Canary&rsquo;s long-horizon institutional memory — not a cache. It lets the
           agent classify a finding as novel or recurring, attach prior root-cause and fix context,
           and escalate only when new evidence differs.
         </p>

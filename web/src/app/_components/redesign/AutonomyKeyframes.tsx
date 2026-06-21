@@ -22,6 +22,10 @@ const CSS = `
 @keyframes bhSpin {
   to { transform: rotate(360deg); }
 }
+@keyframes bhSweep {
+  from { transform: translateX(-70%); }
+  to   { transform: translateX(210%); }
+}
 `;
 
 export function AutonomyKeyframes() {

@@ -51,33 +51,35 @@ export function AutonomyTopBar({
   const statusText = !connected
     ? "connecting"
     : running
-      ? "running autonomously"
+      ? "running"
       : "idle";
 
   const injectBtn: React.CSSProperties = {
     display: "inline-flex",
     alignItems: "center",
-    gap: 8,
+    justifyContent: "center",
     borderRadius: 999,
-    padding: "9px 18px",
-    font: `600 13px/1 ${MONO}`,
+    height: 38,
+    width: 46,
     cursor: "pointer",
     border: `1px solid ${C.clayBorder3}`,
     background: C.clayBg,
     color: C.clay,
+    flexShrink: 0,
   };
 
   const resetBtn: React.CSSProperties = {
     display: "inline-flex",
     alignItems: "center",
-    gap: 6,
+    justifyContent: "center",
     border: `1px solid ${C.border2}`,
     background: "transparent",
     borderRadius: 999,
-    padding: "8px 13px",
-    font: `500 12px/1 ${MONO}`,
+    height: 38,
+    width: 42,
     color: C.muted,
     cursor: "pointer",
+    flexShrink: 0,
   };
 
   return (
@@ -86,7 +88,7 @@ export function AutonomyTopBar({
         display: "flex",
         alignItems: "center",
         gap: 16,
-        flexWrap: "wrap",
+        flexWrap: "nowrap",
         background: C.card,
         border: `1px solid ${C.border}`,
         borderRadius: 16,
@@ -94,16 +96,20 @@ export function AutonomyTopBar({
       }}
     >
       {/* brand + title */}
-      <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0, flex: "1 1 auto" }}>
         <BloodhoundMark />
-        <div style={{ minWidth: 0 }}>
-          <div style={{ font: `600 15px/1.2 ${SANS}`, letterSpacing: "0.01em", color: C.ink }}>
-            Bloodhound{" "}
-            <span style={{ color: C.muted, fontWeight: 400 }}>— autonomous QA agent</span>
-          </div>
-          <div style={{ marginTop: 3, font: `400 12px/1.3 ${SANS}`, color: C.muted }}>
-            One long-horizon agent: monitors, detects, investigates, fixes, verifies, remembers.
-          </div>
+        <div
+          style={{
+            minWidth: 0,
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+            font: `600 15px/1.2 ${SANS}`,
+            letterSpacing: "0.01em",
+            color: C.ink,
+          }}
+        >
+          Canary <span style={{ color: C.muted, fontWeight: 400 }}>— autonomous QA agent · monitors, detects, investigates, fixes, verifies, remembers</span>
         </div>
       </div>
 
@@ -116,7 +122,8 @@ export function AutonomyTopBar({
           border: `1px solid ${anomalyActive ? C.clayBorder : C.border2}`,
           background: anomalyActive ? C.clayBg : C.card2,
           borderRadius: 999,
-          padding: "6px 12px",
+          padding: "6px 10px",
+          flexShrink: 0,
         }}
       >
         <span
@@ -135,7 +142,7 @@ export function AutonomyTopBar({
       </div>
 
       {/* current phase */}
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
         <span style={{ font: `400 10px/1 ${MONO}`, letterSpacing: "0.14em", textTransform: "uppercase", color: C.faint }}>
           phase
         </span>
@@ -150,7 +157,7 @@ export function AutonomyTopBar({
       </div>
 
       {/* tick counter */}
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
         <span style={{ font: `400 10px/1 ${MONO}`, letterSpacing: "0.14em", textTransform: "uppercase", color: C.faint }}>
           tick
         </span>
@@ -160,15 +167,14 @@ export function AutonomyTopBar({
       </div>
 
       {/* controls */}
-      <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 10 }}>
-        <button type="button" onClick={onInject} style={injectBtn} title="Trigger the production anomaly">
-          <svg viewBox="0 0 20 20" width="13" height="13" fill="currentColor" aria-hidden="true">
+      <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+        <button type="button" onClick={onInject} style={injectBtn} title="Trigger production anomaly" aria-label="Trigger production anomaly">
+          <svg viewBox="0 0 20 20" width="14" height="14" fill="currentColor" aria-hidden="true">
             <path d="M11 2 3 11h5l-1 7 8-9h-5z" />
           </svg>
-          Simulate production anomaly
         </button>
-        <button type="button" onClick={onReset} style={resetBtn} title="Reset to monitoring baseline">
-          <svg viewBox="0 0 20 20" width="12" height="12" fill="none" aria-hidden="true">
+        <button type="button" onClick={onReset} style={resetBtn} title="Reset to monitoring baseline" aria-label="Reset to monitoring baseline">
+          <svg viewBox="0 0 20 20" width="13" height="13" fill="none" aria-hidden="true">
             <path
               d="M15.5 6.5A6 6 0 1 0 16 10M15.5 3v3.5H12"
               stroke="currentColor"
@@ -177,7 +183,6 @@ export function AutonomyTopBar({
               strokeLinejoin="round"
             />
           </svg>
-          Reset
         </button>
       </div>
     </header>

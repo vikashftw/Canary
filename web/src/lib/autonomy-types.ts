@@ -75,6 +75,17 @@ export interface CurrentFinding {
   traceId?: string;
 }
 
+export interface RedisLogEntry {
+  id: string;
+  ts: string;
+  phase: AgentPhase;
+  op: "CONNECT" | "SISMEMBER" | "SADD" | "SREM" | "FALLBACK";
+  key: string;
+  signature?: string;
+  status: "pending" | "hit" | "miss" | "ok" | "fallback" | "error";
+  detail: string;
+}
+
 /** One product×quantity combo the agent drove while auto-testing the UI. */
 export interface ExplorationStep {
   combo: string; // "Team Seat × 2"
@@ -126,6 +137,7 @@ export interface AutonomyState {
   startedAt?: string; // ISO
   trends: TrendSeries[]; // the analytics the agent watches
   activity: AgentActivity[]; // decision log, oldest→newest (cap ~50)
+  redisLog: RedisLogEntry[]; // low-level memory ops, oldest→newest
   memory: MemoryRecord[]; // long-horizon Redis history
   currentFinding?: CurrentFinding;
   exploration?: Exploration; // the live "auto-testing the UI" walk (the moat)
@@ -160,5 +172,5 @@ export const PHASE_ORDER: AgentPhase[] = [
 
 /** Empty initial state — used by the dashboard before the first poll resolves. */
 export function emptyAutonomyState(): AutonomyState {
-  return { running: false, tick: 0, phase: "monitoring", trends: [], activity: [], memory: [] };
+  return { running: false, tick: 0, phase: "monitoring", trends: [], activity: [], redisLog: [], memory: [] };
 }

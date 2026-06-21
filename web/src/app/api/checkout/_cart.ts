@@ -173,12 +173,26 @@ export function computeTotal(lines: CartLine[]): number {
  */
 export function buildCart(sessionId: string, traceId: string): Cart {
   const items = linesFor(sessionId);
-  return {
-    items,
-    total: computeTotal(items),
-    currency: "USD",
-    traceId,
-  };
+  // Emit the total computation as a Sentry span carrying the raw inputs + BOTH
+  // the computed total and the invariant target (Σ lineTotal). A silent logic bug
+  // never throws, so the correlated backend trace is its only durable evidence —
+  // without these attributes the trace is an opaque "POST 42ms" that proves
+  // nothing; with them, a judge opening the trace sees computed_total=26 next to
+  // sum_line_totals=52 and invariant_ok=false. That mismatch IS the smoking gun.
+  return Sentry.startSpan(
+    { name: "checkout.compute_total", op: "function" },
+    (span): Cart => {
+      const total = computeTotal(items);
+      const totalQuantity = items.reduce((sum, line) => sum + line.qty, 0);
+      const sumLineTotals = items.reduce((sum, line) => sum + line.lineTotal, 0);
+      span?.setAttribute("cart.line_count", items.length);
+      span?.setAttribute("cart.total_quantity", totalQuantity);
+      span?.setAttribute("cart.sum_line_totals", sumLineTotals);
+      span?.setAttribute("cart.computed_total", total);
+      span?.setAttribute("cart.invariant_ok", total === sumLineTotals);
+      return { items, total, currency: "USD", traceId };
+    },
+  );
 }
 
 // ---------------------------------------------------------------------------

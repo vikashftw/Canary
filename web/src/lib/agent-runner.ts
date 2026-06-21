@@ -7,6 +7,7 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { sentryTraceUrl } from "./sentry-link";
 
 export type AgentStatus =
   | "starting"
@@ -24,6 +25,7 @@ export interface AgentRun {
   expected?: string;
   observed?: string;
   traceId?: string;
+  sentryUrl?: string;
   findingId?: string;
   error?: string;
   startedAt: string;
@@ -118,6 +120,7 @@ export function startAgentRun(): string {
       run.expected = mismatchMatch[1];
       run.observed = mismatchMatch[2];
       run.traceId = mismatchMatch[3];
+      run.sentryUrl = sentryTraceUrl(run.traceId) ?? undefined;
       return;
     }
 

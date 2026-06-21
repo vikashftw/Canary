@@ -24,6 +24,19 @@ function fmt(value: number, unit: string): string {
   return `${v}${unit ? ` ${unit}` : ""}`;
 }
 
+function median(values: number[]): number {
+  const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
+  if (sorted.length === 0) return 0;
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 === 0 ? (sorted[mid - 1]! + sorted[mid]!) / 2 : sorted[mid]!;
+}
+
+function displayedBaseline(series: TrendSeries): number {
+  const points = Array.isArray(series.points) ? series.points : [];
+  const recent = points.slice(-12).map((p) => p.value);
+  return recent.length >= 5 ? median(recent) : (series.baseline ?? 0);
+}
+
 interface Geom {
   linePath: string;
   areaPath: string;
@@ -73,7 +86,7 @@ function geometry(points: MetricPoint[], baseline: number): Geom {
 function Sparkline({ series }: { series: TrendSeries }) {
   const anomaly = !!series.anomaly;
   const points = Array.isArray(series.points) ? series.points : [];
-  const g = geometry(points, series.baseline ?? 0);
+  const g = geometry(points, displayedBaseline(series));
 
   const stroke = anomaly ? C.clay : C.muted;
   const fillId = `bh-trend-${series.key.replace(/[^a-z0-9]/gi, "")}`;
@@ -134,6 +147,7 @@ function Sparkline({ series }: { series: TrendSeries }) {
 
 function SeriesCard({ series }: { series: TrendSeries }) {
   const anomaly = !!series.anomaly;
+  const baseline = displayedBaseline(series);
   const delta = typeof series.deltaPct === "number" ? series.deltaPct : 0;
   const deltaSign = delta > 0 ? "+" : "";
 
@@ -165,7 +179,7 @@ function SeriesCard({ series }: { series: TrendSeries }) {
 
       {/* baseline caption */}
       <div style={{ marginTop: 3, font: `400 10.5px/1 ${MONO}`, color: C.muted }}>
-        baseline {fmt(series.baseline ?? 0, series.unit ?? "")}
+        baseline {fmt(baseline, series.unit ?? "")}
       </div>
 
       {/* sparkline */}

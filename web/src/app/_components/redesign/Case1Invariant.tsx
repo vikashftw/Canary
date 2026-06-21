@@ -18,6 +18,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { C, SANS, MONO, cardShell, panelHeader, eyebrow } from "./theme";
 import { AutonomyKeyframes } from "./AutonomyKeyframes";
 
+// Always-on "Open in Sentry" target for the Case-1 demo: the pre-seeded issue
+// (org `prajit`, issue 7565724800) — resolved + regression-armed, carrying the
+// EXPECT/OBSERVED/MISMATCH breadcrumbs, the pinned root cause, and the session
+// replay. Lets you open the REAL issue to show "replay + other stuff" even if a
+// given live run didn't mint a fresh trace/replay. Mirrors the autonomy side's
+// seedSentryLink → state.sentry.issueUrl. Override via NEXT_PUBLIC_SENTRY_ISSUE_URL.
+const SEEDED_SENTRY_ISSUE_URL =
+  process.env.NEXT_PUBLIC_SENTRY_ISSUE_URL ??
+  "https://prajit.sentry.io/issues/7565724800/";
+
 // ---------------------------------------------------------------------------
 // Types (mirrored from LiveAgentPanel)
 // ---------------------------------------------------------------------------
@@ -33,6 +43,7 @@ interface AgentRun {
   expected?: string;
   observed?: string;
   traceId?: string;
+  sentryUrl?: string;
   findingId?: string;
   error?: string;
   startedAt: string;
@@ -40,6 +51,10 @@ interface AgentRun {
 }
 
 const TERMINAL: Set<AgentStatus> = new Set(["caught", "clean", "error"]);
+const SENTRY_PURPLE = "#362D59";
+const SENTRY_PURPLE_BG = "rgba(54,45,89,0.10)";
+const SENTRY_PURPLE_BORDER = "rgba(54,45,89,0.38)";
+const LIVE_IFRAME_SCALE = 0.84;
 
 // ---------------------------------------------------------------------------
 // Fullscreen browser overlay
@@ -136,14 +151,21 @@ function FullscreenBrowser({
 // Static checkout body — REAL catalog: Team Seat $26 × qty 2 → should be $52
 // ---------------------------------------------------------------------------
 
-function StaticCheckoutBody({ caught }: { caught: boolean }) {
+function StaticCheckoutBody({ caught, active }: { caught: boolean; active?: boolean }) {
   const totalStyle: React.CSSProperties = caught
     ? { font: `600 16px/1 ${MONO}`, color: C.clay }
     : { font: `600 16px/1 ${MONO}`, color: C.ink };
 
+  const rootRef = useRef<HTMLDivElement>(null);
+  const productRef = useRef<HTMLDivElement>(null);
+  const qtyRef = useRef<HTMLDivElement>(null);
+  const totalRef = useRef<HTMLSpanElement>(null);
+
   return (
     <div
+      ref={rootRef}
       style={{
+        position: "relative",
         flex: 1,
         display: "grid",
         gridTemplateColumns: "1.25fr 1fr",
@@ -151,10 +173,12 @@ function StaticCheckoutBody({ caught }: { caught: boolean }) {
         padding: "22px 24px",
       }}
     >
+      <style>{`@keyframes bhErrPulse{0%{box-shadow:0 0 0 0 rgba(180,95,60,.5)}70%{box-shadow:0 0 0 8px rgba(180,95,60,0)}100%{box-shadow:0 0 0 0 rgba(180,95,60,0)}}`}</style>
       {/* Left column — cart */}
       <div>
         <div style={{ font: `600 15px/1 ${SANS}`, color: C.ink }}>Your cart</div>
         <div
+          ref={productRef}
           style={{
             marginTop: 16,
             display: "flex",
@@ -196,6 +220,7 @@ function StaticCheckoutBody({ caught }: { caught: boolean }) {
 
           {/* Qty pill */}
           <div
+            ref={qtyRef}
             style={{
               display: "flex",
               alignItems: "center",
@@ -287,7 +312,23 @@ function StaticCheckoutBody({ caught }: { caught: boolean }) {
           }}
         >
           <span style={{ font: `600 14px/1 ${SANS}`, color: C.ink }}>Total</span>
-          <span style={totalStyle}>$26.00</span>
+          <span
+            ref={totalRef}
+            style={{
+              ...totalStyle,
+              ...(caught
+                ? {
+                    padding: "2px 9px",
+                    borderRadius: 8,
+                    border: `1px solid ${C.clayBorder}`,
+                    background: C.clayBg,
+                    animation: "bhErrPulse 1.3s ease-in-out infinite",
+                  }
+                : {}),
+            }}
+          >
+            $26.00
+          </span>
         </div>
 
         {/* Invariant-broken alert — only when caught */}
@@ -308,12 +349,336 @@ function StaticCheckoutBody({ caught }: { caught: boolean }) {
               <path d="M10 6v5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
               <circle cx="10" cy="14.4" r="1.1" fill="currentColor" />
             </svg>
-            <span style={{ font: `500 12px/1.3 ${SANS}`, color: C.clay }}>
-              Invariant broken — expected{" "}
-              <b style={{ fontFamily: MONO }}>$52.00</b>
+            <span style={{ font: `600 12.5px/1.35 ${SANS}`, color: C.clay }}>
+              Invariant broken — cart.total{" "}
+              <b style={{ fontFamily: MONO }}>$26</b> ≠ Σ line items{" "}
+              <b style={{ fontFamily: MONO }}>$52</b>
             </span>
           </div>
         )}
+      </div>
+
+      {active && (
+        <DemoCursorOverlay
+          rootRef={rootRef}
+          productRef={productRef}
+          qtyRef={qtyRef}
+          totalRef={totalRef}
+        />
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// DemoCursorOverlay — synthetic pointer that "drives" the static checkout by
+// anchoring to the REAL elements (product → qty → total) via refs + measured
+// positions, so it clicks the right things in BOTH the inline and fullscreen
+// sizes. Glides between measured centers, firing a click ripple + a step label
+// at each. Pure overlay (pointer-events: none); no Browserbase tunnel needed.
+// ---------------------------------------------------------------------------
+function DemoCursorOverlay({
+  rootRef,
+  productRef,
+  qtyRef,
+  totalRef,
+}: {
+  rootRef: React.RefObject<HTMLDivElement | null>;
+  productRef: React.RefObject<HTMLDivElement | null>;
+  qtyRef: React.RefObject<HTMLDivElement | null>;
+  totalRef: React.RefObject<HTMLSpanElement | null>;
+}) {
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  const [clicking, setClicking] = useState(false);
+  const [label, setLabel] = useState("");
+
+  useEffect(() => {
+    const steps: Array<{ get: () => HTMLElement | null; label: string }> = [
+      { get: () => productRef.current, label: "add item" },
+      { get: () => qtyRef.current, label: "qty → 2" },
+      { get: () => totalRef.current, label: "read total" },
+    ];
+    let i = 0;
+    let alive = true;
+    let clickTimer: ReturnType<typeof setTimeout> | undefined;
+    const center = (el: HTMLElement | null): { x: number; y: number } | null => {
+      const root = rootRef.current;
+      if (!root || !el) return null;
+      const r = root.getBoundingClientRect();
+      const e = el.getBoundingClientRect();
+      return { x: e.left - r.left + e.width / 2, y: e.top - r.top + e.height / 2 };
+    };
+    const go = () => {
+      if (!alive) return;
+      const step = steps[i % steps.length];
+      const p = center(step.get());
+      if (p) {
+        setPos(p);
+        setLabel(step.label);
+      }
+      setClicking(false);
+      clickTimer = setTimeout(() => {
+        if (alive) setClicking(true);
+      }, 750); // click after the glide settles
+      i += 1;
+    };
+    go();
+    const iv = setInterval(go, 1900);
+    return () => {
+      alive = false;
+      clearInterval(iv);
+      if (clickTimer) clearTimeout(clickTimer);
+    };
+  }, [rootRef, productRef, qtyRef, totalRef]);
+
+  if (!pos) return null;
+
+  return (
+    <div aria-hidden style={{ position: "absolute", inset: 0, pointerEvents: "none", zIndex: 6 }}>
+      <style>{`@keyframes bhCurTap{0%{transform:scale(.3);opacity:.55}70%,100%{transform:scale(2.4);opacity:0}}`}</style>
+      <div
+        style={{
+          position: "absolute",
+          left: pos.x,
+          top: pos.y,
+          transition: "left .6s cubic-bezier(.4,0,.2,1), top .6s cubic-bezier(.4,0,.2,1)",
+        }}
+      >
+        {clicking && (
+          <span
+            style={{
+              position: "absolute",
+              left: -13,
+              top: -13,
+              height: 26,
+              width: 26,
+              borderRadius: 999,
+              background: C.clay,
+              animation: "bhCurTap .6s ease-out",
+            }}
+          />
+        )}
+        <svg
+          viewBox="0 0 24 24"
+          width="22"
+          height="22"
+          style={{ filter: "drop-shadow(0 2px 3px rgba(0,0,0,.35))", transform: "translate(-3px,-2px)" }}
+          aria-hidden
+        >
+          <path d="M5 2.5l14.5 8.2-6.3 1.4-3.7 6.9z" fill="#1c1917" stroke="#fff" strokeWidth="1.3" strokeLinejoin="round" />
+        </svg>
+        <span
+          style={{
+            position: "absolute",
+            top: 16,
+            left: 12,
+            whiteSpace: "nowrap",
+            font: `600 9.5px/1 ${MONO}`,
+            letterSpacing: "0.05em",
+            textTransform: "uppercase",
+            color: "#fff",
+            background: C.clay,
+            borderRadius: 5,
+            padding: "3px 6px",
+          }}
+        >
+          {label}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function LiveSessionEnded({
+  caught,
+  label,
+  liveViewUrl,
+  onRun,
+}: {
+  caught: boolean;
+  label: string;
+  liveViewUrl?: string;
+  onRun?: () => void;
+}) {
+  return (
+    <div
+      style={{
+        flex: 1,
+        minHeight: 0,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: 28,
+        background:
+          "radial-gradient(circle at 50% 12%, rgba(204,120,92,0.10), transparent 34%), linear-gradient(180deg, rgba(250,249,245,0.96), rgba(240,238,230,0.88))",
+      }}
+    >
+      <div
+        style={{
+          width: "min(420px, 100%)",
+          border: `1px solid ${caught ? C.clayBorder : C.border}`,
+          background: "rgba(255,255,255,0.62)",
+          borderRadius: 18,
+          padding: "24px 24px 22px",
+          textAlign: "center",
+          boxShadow: "0 18px 50px -28px rgba(40,30,20,0.32)",
+        }}
+      >
+        <div
+          style={{
+            margin: "0 auto 15px",
+            height: 44,
+            width: 44,
+            borderRadius: 999,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            border: `1px solid ${caught ? C.clayBorder2 : C.border2}`,
+            background: caught ? C.clayBg : C.card2,
+            color: caught ? C.clay : C.muted,
+          }}
+        >
+          <svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden>
+            {caught ? (
+              <path d="M5 10.5l3 3 7-7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            ) : (
+              <path d="M6 6l8 8M14 6l-8 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+            )}
+          </svg>
+        </div>
+        <div style={{ font: `700 10px/1 ${MONO}`, letterSpacing: "0.16em", textTransform: "uppercase", color: caught ? C.clay : C.muted }}>
+          {caught ? "Bug captured" : "Live session ended"}
+        </div>
+        <h3 style={{ margin: "9px 0 0", font: `600 20px/1.2 ${SANS}`, color: C.ink }}>
+          Browserbase stream closed
+        </h3>
+        <p style={{ margin: "10px 0 0", font: `400 13px/1.55 ${SANS}`, color: C.muted }}>
+          The {label.toLowerCase()} browser finished and its DevTools websocket disconnected. Canary kept the finding, trace, and replay evidence; start a new run to reconnect a fresh live view.
+        </p>
+        <div style={{ marginTop: 18, display: "flex", justifyContent: "center", gap: 10, flexWrap: "wrap" }}>
+          {onRun ? (
+            <button
+              type="button"
+              onClick={onRun}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 7,
+                border: `1px solid ${C.clayBorder2}`,
+                background: C.clayRing,
+                color: C.clay,
+                borderRadius: 999,
+                padding: "8px 13px",
+                font: `600 11px/1 ${MONO}`,
+                cursor: "pointer",
+              }}
+            >
+              <svg viewBox="0 0 20 20" width="11" height="11" fill="currentColor" aria-hidden>
+                <path d="M6 4.5l9 5.5-9 5.5z" />
+              </svg>
+              New live run
+            </button>
+          ) : null}
+          {liveViewUrl ? (
+            <a
+              href={liveViewUrl}
+              target="_blank"
+              rel="noreferrer"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                border: `1px solid ${C.border2}`,
+                background: C.card,
+                color: C.muted,
+                borderRadius: 999,
+                padding: "8px 13px",
+                font: `600 11px/1 ${MONO}`,
+                textDecoration: "none",
+              }}
+            >
+              Open last view
+            </a>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function LoadingBrowserAgent({ accentColor, label }: { accentColor: string; label: string }) {
+  return (
+    <div
+      style={{
+        flex: 1,
+        minHeight: 0,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: 28,
+        background:
+          "radial-gradient(circle at 50% 12%, rgba(204,120,92,0.10), transparent 34%), linear-gradient(180deg, rgba(250,249,245,0.96), rgba(240,238,230,0.88))",
+      }}
+    >
+      <div style={{ width: "min(420px, 100%)", textAlign: "center" }}>
+        <div
+          style={{
+            margin: "0 auto 16px",
+            height: 52,
+            width: 52,
+            borderRadius: 999,
+            border: `1px solid ${C.border2}`,
+            background: C.card,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            color: accentColor,
+            boxShadow: "0 18px 45px -28px rgba(40,30,20,0.36)",
+            position: "relative",
+          }}
+        >
+          <span
+            style={{
+              position: "absolute",
+              inset: -4,
+              borderRadius: 999,
+              border: `1px solid ${accentColor}`,
+              opacity: 0.22,
+              animation: "bhRingPulse 1.8s ease-in-out infinite",
+            }}
+          />
+          <svg viewBox="0 0 20 20" width="20" height="20" fill="currentColor" aria-hidden>
+            <path d="M11 2 3 11h5l-1 7 8-9h-5z" />
+          </svg>
+        </div>
+        <div style={{ font: `700 10px/1 ${MONO}`, letterSpacing: "0.16em", textTransform: "uppercase", color: accentColor }}>
+          Loading browser agent
+        </div>
+        <h3 style={{ margin: "9px 0 0", font: `600 20px/1.2 ${SANS}`, color: C.ink }}>
+          Starting Browserbase live view
+        </h3>
+        <p style={{ margin: "10px auto 0", maxWidth: 360, font: `400 13px/1.55 ${SANS}`, color: C.muted }}>
+          Canary is launching {label}, attaching DevTools, and opening checkout. The live browser will replace this panel as soon as the stream connects.
+        </p>
+        <div
+          style={{
+            margin: "18px auto 0",
+            height: 4,
+            width: 170,
+            borderRadius: 999,
+            overflow: "hidden",
+            background: C.border,
+          }}
+        >
+          <div
+            style={{
+              height: "100%",
+              width: "42%",
+              borderRadius: 999,
+              background: accentColor,
+              animation: "bhSweep 1.15s ease-in-out infinite alternate",
+            }}
+          />
+        </div>
       </div>
     </div>
   );
@@ -326,6 +691,7 @@ function StaticCheckoutBody({ caught }: { caught: boolean }) {
 function ChromeWindow({
   liveViewUrl,
   isLive,
+  loading,
   caught,
   isIdle,
   onIdleRun,
@@ -334,6 +700,7 @@ function ChromeWindow({
 }: {
   liveViewUrl?: string;
   isLive: boolean;
+  loading: boolean;
   caught: boolean;
   isIdle: boolean;
   onIdleRun?: () => void;
@@ -341,10 +708,26 @@ function ChromeWindow({
   label: string;
 }) {
   const [fullscreen, setFullscreen] = useState(false);
+  const wasLiveRef = useRef(false);
   const handleClose = useCallback(() => setFullscreen(false), []);
 
-  const liveDotColor = isLive ? accentColor : C.faint;
-  const liveDotAnim: React.CSSProperties = isLive
+  useEffect(() => {
+    const connected = !!liveViewUrl && isLive;
+    if (connected && !wasLiveRef.current) {
+      const t = window.setTimeout(() => setFullscreen(true), 0);
+      wasLiveRef.current = true;
+      return () => window.clearTimeout(t);
+    }
+    if (!connected && wasLiveRef.current) {
+      const t = window.setTimeout(() => setFullscreen(false), 0);
+      wasLiveRef.current = false;
+      return () => window.clearTimeout(t);
+    }
+    wasLiveRef.current = connected;
+  }, [isLive, liveViewUrl]);
+
+  const liveDotColor = isLive || loading ? accentColor : C.faint;
+  const liveDotAnim: React.CSSProperties = isLive || loading
     ? { animation: "bhPulse 1.8s ease-in-out infinite" }
     : {};
 
@@ -412,7 +795,7 @@ function ChromeWindow({
             ...liveDotAnim,
           }}
         />
-        {isLive ? "LIVE" : "IDLE"}
+        {isLive ? "LIVE" : loading ? "LOADING" : "IDLE"}
       </span>
 
       {/* Fullscreen toggle */}
@@ -448,18 +831,34 @@ function ChromeWindow({
     </div>
   );
 
+  const showLiveFrame = !!liveViewUrl && isLive;
+  const showEndedPlaceholder = !!liveViewUrl && !isLive && !isIdle;
   const body = (
     <div style={{ flex: 1, position: "relative", display: "flex", flexDirection: "column", minHeight: 0 }}>
-      {liveViewUrl ? (
-        <iframe
-          src={liveViewUrl}
-          title={`Browserbase live view — ${label}`}
-          allow="fullscreen"
-          allowFullScreen
-          style={{ flex: 1, width: "100%", border: 0, display: "block", background: C.card }}
-        />
+      {showLiveFrame ? (
+        <div style={{ flex: 1, minHeight: 0, overflow: "hidden", background: C.card }}>
+          <iframe
+            src={liveViewUrl}
+            title={`Browserbase live view — ${label}`}
+            allow="fullscreen"
+            allowFullScreen
+            style={{
+              width: `${100 / LIVE_IFRAME_SCALE}%`,
+              height: `${100 / LIVE_IFRAME_SCALE}%`,
+              border: 0,
+              display: "block",
+              background: C.card,
+              transform: `scale(${LIVE_IFRAME_SCALE})`,
+              transformOrigin: "top left",
+            }}
+          />
+        </div>
+      ) : loading ? (
+        <LoadingBrowserAgent accentColor={accentColor} label={label} />
+      ) : showEndedPlaceholder ? (
+        <LiveSessionEnded caught={caught} label={label} liveViewUrl={liveViewUrl} onRun={onIdleRun} />
       ) : (
-        <StaticCheckoutBody caught={caught} />
+        <StaticCheckoutBody caught={caught} active={!isIdle} />
       )}
 
       {/* Idle overlay */}
@@ -693,6 +1092,12 @@ function AgentAuditLog({
   const dotAnim: React.CSSProperties = (!isIdle && (status === "live" || launching))
     ? { animation: "bhPulse 1.8s ease-in-out infinite" }
     : {};
+  const sentryHref =
+    status === "live" && run?.sentryUrl
+      ? run.sentryUrl
+      : run?.sentryUrl
+        ? SEEDED_SENTRY_ISSUE_URL
+        : null;
 
   return (
     <div
@@ -728,9 +1133,34 @@ function AgentAuditLog({
           }}
         />
         <span style={eyebrow}>Agent Activity</span>
-        <span style={{ marginLeft: "auto", font: `400 11px/1 ${MONO}`, color: C.faint }}>
-          action · step
-        </span>
+        {sentryHref ? (
+          <a
+            href={sentryHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              marginLeft: "auto",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              border: `1px solid ${SENTRY_PURPLE_BORDER}`,
+              background: SENTRY_PURPLE_BG,
+              borderRadius: 999,
+              padding: "5px 9px",
+              font: `600 10px/1 ${MONO}`,
+              color: SENTRY_PURPLE,
+              textDecoration: "none",
+              flexShrink: 0,
+            }}
+          >
+            Open in Sentry
+            <ExternalLinkIcon />
+          </a>
+        ) : (
+          <span style={{ marginLeft: "auto", font: `400 11px/1 ${MONO}`, color: C.faint }}>
+            action · step
+          </span>
+        )}
       </div>
 
       {/* Body */}
@@ -940,6 +1370,12 @@ export function Case1Invariant() {
   const run1Idle = !run1Id && !launching1;
   const run1IsLive = status1 === "live";
   const run2IsLive = status2 === "live";
+  const run1LoadingBrowser = run1Running && !run1?.liveViewUrl;
+  const run2LoadingBrowser = run2Running && !run2?.liveViewUrl;
+  const currentBrowserSentryUrl =
+    (run1IsLive ? run1?.sentryUrl : null) ??
+    (run2IsLive ? run2?.sentryUrl : null) ??
+    SEEDED_SENTRY_ISSUE_URL;
 
   return (
     <div
@@ -982,12 +1418,34 @@ export function Case1Invariant() {
               Case 1 · UI-Invariant Test
             </div>
             <div style={{ font: `600 16px/1.2 ${SANS}`, color: C.ink }}>
-              Bloodhound{" "}
+              Canary{" "}
               <span style={{ color: C.muted, fontWeight: 400 }}>
                 — an agent drives checkout and catches a silent bug existing tests pass right over.
               </span>
             </div>
           </div>
+          {/* Always-on "Open in Sentry" — the real seeded issue: breadcrumbs + replay + resolved state */}
+          <a
+            href={currentBrowserSentryUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              border: `1px solid ${SENTRY_PURPLE_BORDER}`,
+              background: SENTRY_PURPLE_BG,
+              borderRadius: 999,
+              padding: "6px 12px",
+              font: `600 11px/1 ${MONO}`,
+              color: SENTRY_PURPLE,
+              textDecoration: "none",
+              flexShrink: 0,
+            }}
+          >
+            Open in Sentry
+            <ExternalLinkIcon />
+          </a>
           {/* Status pill showing overall run state */}
           <StatusPill
             run1Running={run1Running}
@@ -996,50 +1454,6 @@ export function Case1Invariant() {
             run2Clean={run2Clean}
             hasStarted={!!run1Id || launching1}
           />
-        </div>
-
-        {/* INVARIANT EXPLANATION */}
-        <div
-          style={{
-            marginTop: 16,
-            background: C.card,
-            border: `1px solid ${C.border}`,
-            borderRadius: 14,
-            overflow: "hidden",
-          }}
-        >
-          <div style={panelHeader}>
-            <span
-              style={{
-                height: 7,
-                width: 7,
-                borderRadius: 999,
-                background: C.clay,
-                flexShrink: 0,
-              }}
-            />
-            <span style={eyebrow}>Invariant</span>
-          </div>
-          <div style={{ padding: "14px 18px" }}>
-            <p style={{ font: `400 13px/1.6 ${SANS}`, color: C.ink, margin: 0 }}>
-              The agent asserts{" "}
-              <span
-                style={{
-                  fontFamily: MONO,
-                  fontSize: 12,
-                  background: C.card2,
-                  border: `1px solid ${C.border}`,
-                  borderRadius: 5,
-                  padding: "1px 6px",
-                  color: C.clay,
-                }}
-              >
-                cart.total === Σ lineItems
-              </span>{" "}
-              on every checkout state. A qty=2 pricing bug makes the order total $26 while line items sum to $52 —
-              no existing test covers this, but the invariant catches it immediately.
-            </p>
-          </div>
         </div>
 
         {/* ================================================================ */}
@@ -1117,6 +1531,7 @@ export function Case1Invariant() {
                 <ChromeWindow
                   liveViewUrl={run1?.liveViewUrl}
                   isLive={run1IsLive}
+                  loading={run1LoadingBrowser}
                   caught={run1Caught}
                   isIdle={run1Idle}
                   onIdleRun={() => { void handleStartRun1(); }}
@@ -1150,6 +1565,7 @@ export function Case1Invariant() {
                     observed={run1?.observed}
                     findingId={run1?.findingId}
                     replayUrl={run1?.replayUrl}
+                    sentryUrl={run1?.sentryUrl}
                   />
                 </div>
               )}
@@ -1267,6 +1683,7 @@ export function Case1Invariant() {
                 <ChromeWindow
                   liveViewUrl={run2?.liveViewUrl}
                   isLive={run2IsLive}
+                  loading={run2LoadingBrowser}
                   caught={false}
                   isIdle={false}
                   accentColor={C.green}
@@ -1715,11 +2132,13 @@ function CaughtBanner({
   observed,
   findingId,
   replayUrl,
+  sentryUrl,
 }: {
   expected?: string;
   observed?: string;
   findingId?: string;
   replayUrl?: string;
+  sentryUrl?: string;
 }) {
   const diff =
     expected && observed
@@ -1786,6 +2205,30 @@ function CaughtBanner({
           <span style={{ color: C.ink }}>{findingId}</span>
         </p>
       )}
+      {sentryUrl && (
+        <a
+          href={sentryUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          style={{
+            marginTop: 12,
+            marginRight: 8,
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 6,
+            borderRadius: 999,
+            border: `1px solid ${SENTRY_PURPLE_BORDER}`,
+            background: SENTRY_PURPLE_BG,
+            padding: "7px 13px",
+            font: `600 11px/1 ${MONO}`,
+            color: SENTRY_PURPLE,
+            textDecoration: "none",
+          }}
+        >
+          Open in Sentry
+          <ExternalLinkIcon />
+        </a>
+      )}
       {replayUrl && (
         <a
           href={replayUrl}
@@ -1831,40 +2274,104 @@ function ErrorBanner({ message }: { message: string }) {
 }
 
 function LogTail({ lines, done }: { lines: string[]; done: boolean }) {
+  const [open, setOpen] = useState(false);
   const display = done ? lines : lines.slice(-5);
+  const preview = lines[lines.length - 1] ?? "waiting for agent output…";
+
   return (
     <div
       style={{
         borderRadius: 10,
         border: `1px solid ${C.border}`,
         background: C.card2,
-        padding: "10px 14px",
+        overflow: "hidden",
       }}
     >
-      <div
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
         style={{
-          marginBottom: 6,
-          font: `500 10px/1 ${MONO}`,
-          letterSpacing: "0.16em",
-          textTransform: "uppercase",
-          color: C.muted,
+          width: "100%",
+          display: "flex",
+          alignItems: "center",
+          gap: 10,
+          border: 0,
+          background: "transparent",
+          padding: "10px 14px",
+          cursor: "pointer",
+          textAlign: "left",
         }}
       >
-        agent log {done ? `(${lines.length} lines)` : "(last 5 lines)"}
-      </div>
-      <pre
-        style={{
-          margin: 0,
-          overflowX: "auto",
-          whiteSpace: "pre-wrap",
-          wordBreak: "break-all",
-          font: `400 11px/1.6 ${MONO}`,
-          color: C.ink,
-          opacity: 0.75,
-        }}
-      >
-        {display.join("\n")}
-      </pre>
+        <span
+          style={{
+            height: 18,
+            width: 18,
+            borderRadius: 999,
+            border: `1px solid ${C.border2}`,
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            color: C.muted,
+            flexShrink: 0,
+            transform: open ? "rotate(90deg)" : "rotate(0deg)",
+            transition: "transform .18s ease",
+          }}
+        >
+          <svg viewBox="0 0 16 16" width="8" height="8" fill="currentColor" aria-hidden>
+            <path d="M5.5 3.5 10.5 8l-5 4.5z" />
+          </svg>
+        </span>
+        <span style={{ minWidth: 0, flex: 1 }}>
+          <span
+            style={{
+              display: "block",
+              font: `600 10px/1 ${MONO}`,
+              letterSpacing: "0.16em",
+              textTransform: "uppercase",
+              color: C.muted,
+            }}
+          >
+            agent log {done ? `(${lines.length} lines)` : "(last 5 lines)"}
+          </span>
+          {!open ? (
+            <span
+              style={{
+                display: "block",
+                marginTop: 5,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+                font: `400 11px/1.3 ${MONO}`,
+                color: C.faint,
+              }}
+            >
+              {preview}
+            </span>
+          ) : null}
+        </span>
+        <span style={{ font: `500 10px/1 ${MONO}`, color: C.faint, flexShrink: 0 }}>
+          {open ? "collapse" : "expand"}
+        </span>
+      </button>
+      {open ? (
+        <pre
+          style={{
+            margin: 0,
+            borderTop: `1px solid ${C.border}`,
+            overflowX: "auto",
+            maxHeight: 280,
+            whiteSpace: "pre-wrap",
+            wordBreak: "break-all",
+            padding: "10px 14px 12px",
+            font: `400 11px/1.6 ${MONO}`,
+            color: C.ink,
+            opacity: 0.75,
+          }}
+        >
+          {display.join("\n")}
+        </pre>
+      ) : null}
     </div>
   );
 }

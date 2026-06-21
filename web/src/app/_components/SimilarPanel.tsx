@@ -90,7 +90,7 @@ export function SimilarPanel({ active = true }: { active?: boolean }) {
               {known.percent}%
             </span>
             <span className="text-[13px] text-foreground/90">
-              similar to a bug Bloodhound already
+              similar to a bug Canary already
             </span>
             {known.issueState && (
               <Badge tone={stateTone[known.issueState]}>{known.issueState}</Badge>
