@@ -32,9 +32,7 @@ export default function CheckoutPage() {
   /** Pull the canonical cart from the server and re-render off it. */
   const refresh = useCallback(async () => {
     try {
-      const res = await fetch("/api/checkout/cart", { cache: "no-store" });
-      if (!res.ok) throw new Error(`GET cart ${res.status}`);
-      const data = (await res.json()) as Cart;
+      const data = await fetchCart();
       setCart(data);
       setError(null);
     } catch (err) {
@@ -44,9 +42,31 @@ export default function CheckoutPage() {
     }
   }, []);
 
+  // Initial load. The fetch + setState live inside an async IIFE so the state
+  // updates happen *after* await — never synchronously in the effect body, which
+  // react-hooks/set-state-in-effect forbids. The `cancelled` guard avoids setting
+  // state after unmount.
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    let cancelled = false;
+    void (async () => {
+      try {
+        const data = await fetchCart();
+        if (!cancelled) {
+          setCart(data);
+          setError(null);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "failed to load cart");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const addItem = useCallback(
     async (productId: string) => {
@@ -181,6 +201,13 @@ export default function CheckoutPage() {
       </footer>
     </main>
   );
+}
+
+/** Fetch the canonical cart from the server. Shared by the mount effect + refresh. */
+async function fetchCart(): Promise<Cart> {
+  const res = await fetch("/api/checkout/cart", { cache: "no-store" });
+  if (!res.ok) throw new Error(`GET cart ${res.status}`);
+  return (await res.json()) as Cart;
 }
 
 /** Subtle mono/muted trace id — sells the Sentry correlation tie-in. */
