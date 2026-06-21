@@ -10,6 +10,13 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: path.join(__dirname, ".."),
   },
+  // The engine's memory layer (`../src/memory/redis-client.ts`) does
+  // `import "redis"` (node-redis). Keep it a RUNTIME external rather than bundling
+  // it into the server output — it's only ever constructed inside the env-gated
+  // `createSeenStore` factory, so offline runs never load it. `redis` is resolved
+  // from the repo root's node_modules (declared in the root package.json; run
+  // `npm ci` at the repo root once so the engine's own dep is present).
+  serverExternalPackages: ["redis"],
 };
 
 // withSentryConfig wraps the Next config to wire up source maps, the build-time

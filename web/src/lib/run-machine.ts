@@ -18,6 +18,19 @@ import type { Finding, Resolution } from "@engine/contracts";
 /** Lifecycle of a run, surfaced to the UI for the button + status chrome. */
 export type RunState = "idle" | "running" | "complete" | "error";
 
+/** How a run's Finding was sourced + how REAL the engine deps were (diagnostic). */
+export interface RunIntake {
+  via: "posted" | "findings-dir" | "seed";
+  path?: string;
+}
+export interface RunLiveness {
+  trace: "live" | "fixture";
+  llm: "live" | "cached";
+  seen: "redis" | "memory";
+  source: "engine" | "cached-fallback";
+  duplicate?: boolean;
+}
+
 /** The payload `POST /api/run` returns — the client state machine drives off it. */
 export interface RunPayload {
   ok: true;
@@ -26,6 +39,10 @@ export interface RunPayload {
   trace: Trace;
   phases: PhaseSpec[];
   regressionFlagged: boolean;
+  /** Present from the real seam: how the Finding was sourced. */
+  intake?: RunIntake;
+  /** Present from the real seam: per-stage liveness of this run. */
+  liveness?: RunLiveness;
   startedAt: string;
 }
 

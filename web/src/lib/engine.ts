@@ -1,55 +1,123 @@
 // The ENGINE SEAM — `runEngine(finding) → Resolution`.
 //
-// SERVER-ONLY (imported only by the `/api/run` route; pulls in `@engine/cache`,
-// which uses `node:crypto`). This is the single, clearly-marked seam between the
-// dashboard and Bloodhound's triage/fix engine.
+// SERVER-ONLY (imported only by the `/api/run` route; pulls in `@engine/*`,
+// which use `node:crypto`, `node-redis`, and `fetch`). This is the single,
+// clearly-marked seam between the dashboard and Bloodhound's REAL triage engine.
 //
 // ┌───────────────────────────────────────────────────────────────────────────┐
-// │ TODO(PR #6 — swap to the real engine CLI):                                  │
-// │   Vikash's engine CLI (PR #6, NOT merged yet) takes a Finding and runs the  │
-// │   real loop: triage → live-LLM fix → regression test → verify, with the     │
-// │   cached-canonical fix as its own internal fallback.                        │
+// │ THIS IS NOW THE REAL ENGINE.                                                │
+// │   `runEngine` constructs the DI deps via the engine's own factories and     │
+// │   runs Vikash's REAL `triage()` loop:                                        │
+// │       Finding → seen() dedup → pull Sentry trace → judge → fix              │
+// │              → regression test → Resolution.                                 │
 // │                                                                             │
-// │   To go live, flip ONE line in `runEngine` below:                           │
-// │       const resolution = await resolveViaCachedCanonical(finding);          │
-// │   →   const resolution = await resolveViaEngineCli(finding);                │
-// │                                                                             │
-// │   (a stubbed `resolveViaEngineCli` is provided below with the shape the CLI │
-// │   is expected to satisfy, so the swap is genuinely one line.)               │
+// │   Every dep is ENV-GATED and DEGRADES to a Fake/cache when its env is unset, │
+// │   so the offline demo never depends on a live model or network:             │
+// │     • traceClient → live Sentry pull iff SENTRY_AUTH_TOKEN+SENTRY_ORG,       │
+// │                     else FakeTraceClient from fixtures/traces.               │
+// │     • llm         → live Anthropic iff ANTHROPIC_API_KEY, else null → the    │
+// │                     engine uses the CACHED canonical fix.                    │
+// │     • seen        → live Redis dedup iff REDIS_URL is reachable, else        │
+// │                     in-memory (wires the previously-ORPHANED memory layer).  │
+// │   The cached canonical fix is the GUARANTEED fallback inside the engine's    │
+// │   strategy chain AND here (any hard failure → `resolveViaCachedCanonical`).  │
 // └───────────────────────────────────────────────────────────────────────────┘
 //
-// NOTE: keep this module server-only — it is imported ONLY by the `/api/run`
-// route handler (Node runtime). It pulls in `@engine/cache`, which uses
-// `node:crypto`, so it must never be reached from a client/edge bundle.
+// NOTE: keep this module server-only — imported ONLY by the `/api/run` route
+// handler (Node runtime). It must never be reached from a client/edge bundle.
 import type { Finding, Resolution } from "@engine/contracts";
 
-/**
- * Run the engine on a Finding and return its Resolution.
- *
- * Today: returns the CACHED CANONICAL Resolution (the guaranteed demo fallback),
- * so the spine never depends on a live model or network. Swap the marked line to
- * `resolveViaEngineCli` when PR #6 lands.
- */
-export async function runEngine(finding: Finding): Promise<Resolution> {
-  // ── swap point (PR #6): cached-canonical ⇄ real engine CLI ────────────────
-  const resolution = await resolveViaCachedCanonical(finding);
-  return resolution;
+/** Per-stage liveness of a run — surfaced to the route for the response/logs. */
+export interface EngineLiveness {
+  /** "live" => real Sentry events-trace pull; "fixture" => FakeTraceClient. */
+  trace: "live" | "fixture";
+  /** "live" => real Anthropic judge/fix; "cached" => cached canonical fix. */
+  llm: "live" | "cached";
+  /** "redis" => cross-run Redis dedup; "memory" => in-process only. */
+  seen: "redis" | "memory";
+  /** Did the engine actually run, or did we fall back to the cached resolution? */
+  source: "engine" | "cached-fallback";
+  /** Set when `triage()` reported this signature as already-seen (real dedup). */
+  duplicate?: boolean;
+}
+
+/** What `runEngine` returns: a Resolution plus how REAL this particular run was. */
+export interface EngineRun {
+  resolution: Resolution;
+  liveness: EngineLiveness;
 }
 
 /**
- * Stubbed cached-canonical resolver — the guaranteed fallback.
+ * Run the REAL engine on a Finding and return its Resolution (+ liveness).
+ *
+ * Live best-effort, cached guaranteed: it builds env-gated deps and runs the real
+ * `triage()`; if anything in that path throws, it degrades to the cached canonical
+ * Resolution so the demo spine never fails. `isResolution` re-guards at the route.
+ */
+export async function runEngine(finding: Finding): Promise<EngineRun> {
+  try {
+    return await resolveViaEngine(finding);
+  } catch {
+    // Hard failure anywhere in the real path → guaranteed cached fallback.
+    const resolution = await resolveViaCachedCanonical(finding);
+    return {
+      resolution,
+      liveness: { trace: "fixture", llm: "cached", seen: "memory", source: "cached-fallback" },
+    };
+  }
+}
+
+/**
+ * The REAL path: construct DI deps from the engine's own factories and run
+ * `triage()`. All factories are env-gated and degrade to Fakes when env is unset.
+ */
+async function resolveViaEngine(finding: Finding): Promise<EngineRun> {
+  const { triage } = await import("@engine/triage");
+  const { createTraceClient } = await import("@engine/sentry");
+  const { createLLMClient } = await import("@engine/triage/llm");
+  const { createSeenStore, RedisSeenStore } = await import("@engine/memory");
+
+  const env = process.env;
+
+  // Live iff the relevant env is present/reachable; else Fake/null/in-memory.
+  const traceClient = createTraceClient({ env, fixturesDir: fixturesTracesDir() });
+  const llm = createLLMClient({ env }); // null when ANTHROPIC_API_KEY unset → cached fix
+  const seen = await createSeenStore({ env }); // RedisSeenStore iff REDIS_URL reachable
+
+  const liveness: EngineLiveness = {
+    trace: env.SENTRY_AUTH_TOKEN && env.SENTRY_ORG ? "live" : "fixture",
+    llm: llm ? "live" : "cached",
+    // `instanceof`, not `constructor.name`: the production server build MINIFIES
+    // class names, so the name check silently mis-reported a real RedisSeenStore
+    // as "memory". Prototype identity survives minification (same class object,
+    // since both sides come from this one `@engine/memory` import).
+    seen: seen instanceof RedisSeenStore ? "redis" : "memory",
+    source: "engine",
+  };
+
+  const result = await triage(finding, { traceClient, llm, seen });
+
+  if (result.kind === "duplicate") {
+    // The real `seen()` store already had this signature (cross-run Redis dedup
+    // in action). The bug is already resolved — surface the cached canonical
+    // Resolution so the dashboard still shows the fixed state, flagged duplicate.
+    const resolution = await resolveViaCachedCanonical(finding);
+    return { resolution, liveness: { ...liveness, duplicate: true } };
+  }
+
+  return { resolution: result.resolution, liveness };
+}
+
+/**
+ * Cached-canonical resolver — the GUARANTEED fallback (and duplicate path).
  *
  * Prefers Vikash's `@engine/cache` (the SAME cached canonical fix + verified
  * regression test the engine itself falls back to, keyed on `signature(finding)`)
  * so the dashboard and the engine agree on the demo fix. If that module can't be
- * resolved for any reason, it degrades to the web-side fixture Resolution so the
- * demo still runs. Either way it returns a fully-populated, `verified: true`,
- * `status: "fixed"` Resolution.
+ * resolved for any reason, it degrades to the web-side fixture Resolution.
  */
 async function resolveViaCachedCanonical(finding: Finding): Promise<Resolution> {
   try {
-    // Dynamic import so a resolution hiccup degrades gracefully (and keeps the
-    // node-only `@engine/cache` off any non-node bundling path).
     const cache = await import("@engine/cache");
     const entry = cache.cachedEntryFor(finding);
     if (entry) {
@@ -63,7 +131,6 @@ async function resolveViaCachedCanonical(finding: Finding): Promise<Resolution> 
         status: "fixed",
       };
     }
-    // No cached entry for this signature — fall through to the fixture below.
   } catch {
     // `@engine/cache` not resolvable in this context — fall through to fixture.
   }
@@ -77,33 +144,18 @@ async function resolveViaCachedCanonical(finding: Finding): Promise<Resolution> 
  */
 async function fixtureResolution(finding: Finding): Promise<Resolution> {
   const { resolution } = await import("./demo-data");
-  // Re-point at the live finding's id so the hand-off stays internally consistent
-  // even if the fixture and the seeded finding ids ever diverge.
+  // Re-point at the live finding's id so the hand-off stays internally consistent.
   return { ...resolution, findingId: finding.id };
 }
 
 /**
- * Stubbed real-engine path — the PR #6 swap target.
- *
- * When PR #6 lands, this calls Vikash's engine CLI (e.g. spawn
- * `node ../dist/cli.js resolve --finding -` and read a `Resolution` off stdout),
- * which internally does live-LLM triage/fix/test with cached-canonical as ITS
- * fallback. Until then this throws, and `runEngine` does not call it — the marked
- * one-line swap above is the only change needed to go live.
+ * Absolute path to the repo-root `fixtures/traces` dir the FakeTraceClient reads
+ * when Sentry isn't configured. The web app runs with cwd at `web/`, so the
+ * factory's `process.cwd()/fixtures/traces` default would miss the repo-root
+ * fixtures — point it one level up explicitly.
  */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-async function resolveViaEngineCli(_finding: Finding): Promise<Resolution> {
-  // e.g.:
-  //   const { execFile } = await import("node:child_process");
-  //   const { promisify } = await import("node:util");
-  //   const { stdout } = await promisify(execFile)("node", [
-  //     "../dist/cli.js", "resolve", "--finding-stdin",
-  //   ], { input: JSON.stringify(_finding) });
-  //   const res = JSON.parse(stdout) as Resolution;
-  //   const { isResolution } = await import("@engine/contracts");
-  //   if (!isResolution(res)) throw new Error("engine CLI returned a non-Resolution");
-  //   return res;
-  throw new Error(
-    "runEngine: real engine CLI not wired yet (PR #6). Using cached-canonical fallback.",
-  );
+function fixturesTracesDir(): string {
+  // `web/` → repo root → `fixtures/traces`. Computed from cwd to avoid bundling
+  // `import.meta.url` / `__dirname` quirks across the Next server build.
+  return `${process.cwd()}/../fixtures/traces`;
 }
