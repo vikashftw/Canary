@@ -153,11 +153,6 @@ async function main(): Promise<void> {
     );
   }
 
-  // Reasoning breadcrumbs: the oracle's expect→act→observe trail, recorded
-  // inside the Sentry event (buffers + echoes when SENTRY_DSN is unset).
-  const reasoning = await createReasoningLog(process.env);
-  reasoning.expect("cart total === sum(line item lineTotals)");
-
   // ModelConfiguration object form: the model + its provider key, both resolved
   // above from STAGEHAND_MODEL's "provider/model" prefix.
   const modelConfig = { modelName: STAGEHAND_MODEL, apiKey: LLM_KEY };
@@ -185,7 +180,16 @@ async function main(): Promise<void> {
 
   try {
     // --- Init: boots the Browserbase session and the LLM client. ---
+    // IMPORTANT: init() imports Stagehand's bundled `openai` SDK. It MUST run
+    // BEFORE createReasoningLog() loads `@sentry/node` below — Sentry's
+    // OpenTelemetry import-hooks otherwise wrap openai and throw
+    // "you must import 'openai/shims/node' before importing anything else".
     await stagehand.init();
+
+    // Reasoning breadcrumbs — created AFTER init for the import-order reason above
+    // (buffers + echoes when SENTRY_DSN is unset; ships to Sentry when set).
+    const reasoning = await createReasoningLog(process.env);
+    reasoning.expect("cart total === sum(line item lineTotals)");
 
     // Session + Live View
     // Confirmed from sessions.d.ts:
