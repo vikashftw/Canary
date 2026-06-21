@@ -45,6 +45,12 @@ export function RunController({ seed }: { seed: RunSeed }) {
   const [phaseIndex, setPhaseIndex] = useState<number>(IDLE_INDEX);
   const [run, setRun] = useState<RunPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // #5 Sentry-Triggered Run: provenance of the current run — set when a Sentry
+  // webhook auto-launched it (rendered as the "Triggered by Sentry" badge).
+  const [sentryTrigger, setSentryTrigger] = useState<{
+    title: string;
+    shortId: string | null;
+  } | null>(null);
 
   // Track scheduled phase-advance timers so we can cancel on unmount / re-run.
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -60,6 +66,12 @@ export function RunController({ seed }: { seed: RunSeed }) {
   //     unmount, so two completions can never both call setRun/playPhases.
   const runIdRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
+  // Mirror runState into a ref so the Sentry poll reads the live value without
+  // re-subscribing the interval on every transition.
+  const runStateRef = useRef(runState);
+  useEffect(() => {
+    runStateRef.current = runState;
+  }, [runState]);
   useEffect(
     () => () => {
       clearTimers();
@@ -123,6 +135,34 @@ export function RunController({ seed }: { seed: RunSeed }) {
     }
   }, [runState, clearTimers, playPhases]);
 
+  // #5 Sentry-Triggered Run: poll the webhook bridge. When Sentry pushed a
+  // trigger (judge clicked "regress" in the Sentry UI → POST /api/sentry-webhook),
+  // the GET consumes it and we auto-launch the loop with a provenance badge —
+  // Sentry runs the loop itself. Offline (no webhook) the GET returns null and
+  // nothing changes. The run goes through the same race-guarded handleRun path.
+  useEffect(() => {
+    const id = setInterval(async () => {
+      if (runStateRef.current === "running") return; // never interrupt a run
+      try {
+        const res = await fetch("/api/sentry-webhook");
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          trigger?: { title?: string; shortId?: string | null } | null;
+        };
+        if (data.trigger) {
+          setSentryTrigger({
+            title: data.trigger.title ?? "Sentry issue",
+            shortId: data.trigger.shortId ?? null,
+          });
+          handleRun();
+        }
+      } catch {
+        /* poll error — ignore, retry next tick */
+      }
+    }, 3000);
+    return () => clearInterval(id);
+  }, [handleRun]);
+
   // Active run data (live resolution once produced, else the seeded preview).
   const resolution = run?.resolution ?? seed.resolution;
   const finding = run?.finding ?? seed.finding;
@@ -162,6 +202,12 @@ export function RunController({ seed }: { seed: RunSeed }) {
           <h2 className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted">
             The loop · one seeded bug
           </h2>
+          {sentryTrigger && (
+            <Badge tone="violet">
+              ⚡ Triggered by Sentry
+              {sentryTrigger.shortId ? ` · ${sentryTrigger.shortId}` : ""}
+            </Badge>
+          )}
           <span className="h-px flex-1 bg-border" />
           <RunButton state={runState} onRun={handleRun} />
         </div>
