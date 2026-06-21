@@ -13,9 +13,6 @@ import {
   CachedFixStrategy,
 } from "../src/cache/index";
 
-import { computeSubtotal as buggy } from "../reference-app/cart";
-import { computeSubtotal as fixed } from "../reference-app/cart.fixed";
-
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
 
@@ -30,40 +27,28 @@ const seeded: Finding = {
   severityHint: "high",
 };
 
-describe("seeded bug reproduces and the cached fix corrects it", () => {
-  it("buggy computeSubtotal ignores quantity; fixed honors it", () => {
-    const lines = [{ name: "A", price: 10, qty: 2 }];
-    expect(buggy(lines)).toBe(10); // bug: 2x $10 = $10
-    expect(fixed(lines)).toBe(20); // invariant: 2x $10 = $20
-  });
+describe("the cached diff is a real, applicable patch of the REAL checkout app", () => {
+  // BUG-1 guard: the cached fix must patch the actual server-computed checkout
+  // (web/src/app/api/checkout/_cart.ts) so "Bloodhound fixes the REAL code" holds.
+  // If Shashank renames that file or changes the bug line, this goes red on purpose
+  // — re-point the cached fix in src/cache/canonical.ts.
+  const REAL_APP = "web/src/app/api/checkout/_cart.ts";
 
-  it("holds across multiple lines", () => {
-    const lines = [
-      { name: "A", price: 10, qty: 2 },
-      { name: "B", price: 5, qty: 3 },
-    ];
-    expect(buggy(lines)).toBe(15); // 10 + 5
-    expect(fixed(lines)).toBe(35); // 20 + 15
-  });
-});
-
-describe("the cached diff is a real, applicable patch of the source", () => {
-  it("its removed/added lines match the buggy/fixed source files", () => {
+  it("targets the real app file, and its removed line exists there (so the fix applies)", () => {
     const entry = cachedEntryFor(seeded)!;
     expect(entry).not.toBeNull();
     expect(looksLikeUnifiedDiff(entry.fixDiff)).toBe(true);
+
+    const target = entry.fixDiff.match(/^---\s+a\/(.+)$/m)?.[1]?.trim();
+    expect(target).toBe(REAL_APP);
 
     const diffLines = entry.fixDiff.split("\n");
     const minus = diffLines.find((l) => l.startsWith("-") && !l.startsWith("---"))!.slice(1);
     const plus = diffLines.find((l) => l.startsWith("+") && !l.startsWith("+++"))!.slice(1);
 
-    const cartSrc = readFileSync(join(root, "reference-app/cart.ts"), "utf8");
-    const fixedSrc = readFileSync(join(root, "reference-app/cart.fixed.ts"), "utf8");
-
-    expect(cartSrc).toContain(minus); // the buggy line exists in cart.ts
-    expect(cartSrc).not.toContain(plus);
-    expect(fixedSrc).toContain(plus); // the fixed line exists in cart.fixed.ts
-    expect(fixedSrc).not.toContain(minus);
+    const realSrc = readFileSync(join(root, REAL_APP), "utf8");
+    expect(realSrc).toContain(minus); // the buggy line really exists in the shipped app
+    expect(realSrc).not.toContain(plus); // and the fix isn't already applied
   });
 
   it("matches the shipped dashboard fixture (sample-resolution.json) exactly", () => {
@@ -101,7 +86,7 @@ describe("CachedFixStrategy", () => {
     const fix = await s.propose({ finding: seeded, rootCause: "", trace: null });
     expect(fix).not.toBeNull();
     expect(fix!.strategy).toBe("cached-canonical");
-    expect(fix!.fixDiff).toContain("item.price * item.qty");
+    expect(fix!.fixDiff).toContain("line.lineTotal");
     expect(fix!.rootCause).toContain("quantity");
 
     const miss = await s.propose({ finding: { ...seeded, area: "search" }, rootCause: "", trace: null });

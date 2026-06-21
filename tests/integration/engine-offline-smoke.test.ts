@@ -77,7 +77,7 @@ describe("engine offline smoke — the guaranteed fallback", () => {
     expect(res.findingId).toBe(seedFinding.id);
     expect(res.confirmed).toBe(true);
     expect(res.status).toBe("fixed");
-    expect(res.fixDiff).toContain("item.price * item.qty"); // the canonical fix
+    expect(res.fixDiff).toContain("line.lineTotal"); // the canonical fix
     expect(res.regressionTestPath).toMatch(/\.spec\.ts$/);
     expect(r.regressionTest?.content).toContain("@playwright/test");
   });
