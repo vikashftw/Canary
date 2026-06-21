@@ -977,7 +977,7 @@ function pushActivity(
   BH.state.activity.push(entry);
   Sentry.addBreadcrumb({
     category: "autonomy",
-    level: tone === "danger" ? "warning" : "info",
+    level: tone === "clay" ? "warning" : "info",
     message: title,
     data: { phase, detail, tick: BH.state.tick, tone },
   });

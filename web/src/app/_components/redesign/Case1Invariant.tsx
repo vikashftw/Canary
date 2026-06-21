@@ -56,6 +56,27 @@ const SENTRY_PURPLE_BG = "rgba(54,45,89,0.10)";
 const SENTRY_PURPLE_BORDER = "rgba(54,45,89,0.38)";
 const LIVE_IFRAME_SCALE = 0.84;
 
+function hasCapturedCase1Bug(run: AgentRun | null | undefined, status: AgentStatus | null): boolean {
+  return (
+    status === "caught" ||
+    status === "error" ||
+    !!run?.findingId ||
+    !!run?.expected ||
+    !!run?.observed
+  );
+}
+
+function case1SentryHref(
+  run: AgentRun | null | undefined,
+  status: AgentStatus | null,
+  allowLiveTrace = false,
+): string | null {
+  if (!run) return null;
+  if (hasCapturedCase1Bug(run, status)) return SEEDED_SENTRY_ISSUE_URL;
+  if (allowLiveTrace && status === "live" && run.sentryUrl) return run.sentryUrl;
+  return SEEDED_SENTRY_ISSUE_URL;
+}
+
 // ---------------------------------------------------------------------------
 // Fullscreen browser overlay
 // ---------------------------------------------------------------------------
@@ -1092,12 +1113,7 @@ function AgentAuditLog({
   const dotAnim: React.CSSProperties = (!isIdle && (status === "live" || launching))
     ? { animation: "bhPulse 1.8s ease-in-out infinite" }
     : {};
-  const sentryHref =
-    status === "live" && run?.sentryUrl
-      ? run.sentryUrl
-      : run?.sentryUrl
-        ? SEEDED_SENTRY_ISSUE_URL
-        : null;
+  const sentryHref = case1SentryHref(run, status, true);
 
   return (
     <div
@@ -1373,8 +1389,10 @@ export function Case1Invariant() {
   const run1LoadingBrowser = run1Running && !run1?.liveViewUrl;
   const run2LoadingBrowser = run2Running && !run2?.liveViewUrl;
   const currentBrowserSentryUrl =
-    (run1IsLive ? run1?.sentryUrl : null) ??
-    (run2IsLive ? run2?.sentryUrl : null) ??
+    (hasCapturedCase1Bug(run1, status1) ? SEEDED_SENTRY_ISSUE_URL : null) ??
+    (hasCapturedCase1Bug(run2, status2) ? SEEDED_SENTRY_ISSUE_URL : null) ??
+    (run1IsLive && run1?.sentryUrl ? run1.sentryUrl : null) ??
+    (run2IsLive && run2?.sentryUrl ? run2.sentryUrl : null) ??
     SEEDED_SENTRY_ISSUE_URL;
 
   return (
@@ -1565,7 +1583,7 @@ export function Case1Invariant() {
                     observed={run1?.observed}
                     findingId={run1?.findingId}
                     replayUrl={run1?.replayUrl}
-                    sentryUrl={run1?.sentryUrl}
+                    sentryUrl={case1SentryHref(run1, status1)}
                   />
                 </div>
               )}
@@ -2138,7 +2156,7 @@ function CaughtBanner({
   observed?: string;
   findingId?: string;
   replayUrl?: string;
-  sentryUrl?: string;
+  sentryUrl?: string | null;
 }) {
   const diff =
     expected && observed
