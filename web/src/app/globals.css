@@ -33,17 +33,74 @@
   --font-mono: var(--font-geist-mono);
 }
 
+/* Redesign: light clay-monochrome (Bloodhound Dashboard.dc.html). */
+html {
+  background: #f0eee6;
+}
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
-  /* Subtle dotted grid — reads as a monitoring console without being noisy. */
-  background-image: radial-gradient(
-    circle at 1px 1px,
-    rgba(255, 255, 255, 0.025) 1px,
-    transparent 0
-  );
-  background-size: 22px 22px;
+  background: #f0eee6;
+  color: #1a1915;
+  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* ── Redesign keyframes (referenced by inline `animation:` in redesign/*) ── */
+@keyframes bhPulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(0.78);
+  }
+}
+@keyframes bhSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes bhRise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes bhAuditIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes bhFlash {
+  0% {
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.5;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes bhRingPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(204, 120, 92, 0.28);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(204, 120, 92, 0);
+  }
 }
 
 /* Slow pulse for the "live" indicator dot. */
