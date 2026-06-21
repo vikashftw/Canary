@@ -12,7 +12,7 @@
  * the marker the orchestrator watches to kick off triage.
  */
 import "./env.js"; // MUST be first: loads .env into process.env before any read.
-import { writeFile } from "node:fs/promises";
+import { writeFile, mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { getBrowserSession } from "./browser.js";
@@ -265,6 +265,7 @@ async function main(): Promise<void> {
 
     // Mirror to disk so the Finding survives even if the POST seam is down.
     const findingPath = path.join(HERE, "findings", id + ".json");
+    await mkdir(path.dirname(findingPath), { recursive: true });
     await writeFile(findingPath, JSON.stringify(finding, null, 2) + "\n");
     console.log("[explorer] wrote " + findingPath);
 
