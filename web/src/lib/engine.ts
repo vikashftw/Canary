@@ -75,7 +75,7 @@ async function resolveViaEngine(finding: Finding): Promise<EngineRun> {
   const { triage } = await import("@engine/triage");
   const { createTraceClient } = await import("@engine/sentry");
   const { createLLMClient } = await import("@engine/triage/llm");
-  const { createSeenStore } = await import("@engine/memory");
+  const { createSeenStore, RedisSeenStore } = await import("@engine/memory");
 
   const env = process.env;
 
@@ -87,7 +87,11 @@ async function resolveViaEngine(finding: Finding): Promise<EngineRun> {
   const liveness: EngineLiveness = {
     trace: env.SENTRY_AUTH_TOKEN && env.SENTRY_ORG ? "live" : "fixture",
     llm: llm ? "live" : "cached",
-    seen: seen.constructor?.name === "RedisSeenStore" ? "redis" : "memory",
+    // `instanceof`, not `constructor.name`: the production server build MINIFIES
+    // class names, so the name check silently mis-reported a real RedisSeenStore
+    // as "memory". Prototype identity survives minification (same class object,
+    // since both sides come from this one `@engine/memory` import).
+    seen: seen instanceof RedisSeenStore ? "redis" : "memory",
     source: "engine",
   };
 
