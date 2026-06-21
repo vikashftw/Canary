@@ -99,7 +99,19 @@ describe("cachedRegressionTestFor", () => {
     const rt = cachedRegressionTestFor(seeded)!;
     expect(rt.path).toMatch(/\.spec\.ts$/);
     expect(rt.content).toContain("@playwright/test");
-    expect(rt.content).toContain("toBe(20)"); // asserts the invariant
-    expect(rt.content).not.toContain("toBe(10)"); // never the buggy value
+    expect(rt.content).toContain("toBe(52)"); // asserts the invariant ($52 = 2 × $26)
+    expect(rt.content).not.toContain("toBe(26)"); // never the buggy value ($26)
+  });
+
+  it("drives the REAL /checkout testids, not the old placeholder UI", () => {
+    // Guard for verify-lane #3: if this regresses to placeholder selectors the
+    // verifier can never pass against the shipped app. Keep it pinned to the real
+    // testids in web/src/app/checkout/_components.
+    const rt = cachedRegressionTestFor(seeded)!;
+    expect(rt.content).toContain("add-p1"); // Team Seat add button (ProductCard)
+    expect(rt.content).toContain("cart-total"); // order-summary total (CartPanel)
+    expect(rt.content).toContain("line-total");
+    expect(rt.content).not.toContain("add item a"); // the removed placeholder
+    expect(rt.content).not.toContain("open cart"); // (no such link in the real UI)
   });
 });

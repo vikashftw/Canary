@@ -19,6 +19,7 @@ import { createTraceClient } from "./sentry/index";
 import { createLLMClient } from "./triage/llm";
 import { triage, type TriageDeps } from "./triage/engine";
 import { createSeenStore } from "./memory/seen-store";
+import { createVerifier, toVerifierHook } from "./triage/verifier";
 
 const USAGE = `bloodhound-triage — run triage on a Finding
 
@@ -108,7 +109,7 @@ export async function runTriageCli(argv: string[], opts: CliOptions = {}): Promi
     return { code: 1, stdout: "", stderr: "input is not a valid Finding (see contracts)" };
   }
 
-  const deps = opts.deps ?? (await buildDeps(opts.env ?? process.env));
+  const deps = opts.deps ?? (await buildDeps(opts.env ?? process.env, cwd));
   try {
     const result = await triage(parsed as Finding, deps);
 
@@ -159,7 +160,17 @@ export async function runTriageCli(argv: string[], opts: CliOptions = {}): Promi
   }
 }
 
-async function buildDeps(env: NodeJS.ProcessEnv): Promise<TriageDeps> {
+export async function buildDeps(
+  env: NodeJS.ProcessEnv,
+  cwd: string = process.cwd(),
+): Promise<TriageDeps> {
+  // Verification is env-gated (BLOODHOUND_VERIFY) and OFF by default, so the
+  // offline/CI/demo-spine run path is unchanged (verified:false unless proven).
+  // When enabled, the engine runs the paired regression test and
+  // `Resolution.verified` reflects the REAL pass/fail — closing the "verified is
+  // cosmetic" seam (team verify-lane #3). Runs from `cwd` by default so a
+  // repo-relative test path (and a repo-root Playwright config) resolve.
+  const verifier = createVerifier({ env, cwd });
   return {
     traceClient: createTraceClient({ env }),
     llm: createLLMClient({ env }),
@@ -167,6 +178,7 @@ async function buildDeps(env: NodeJS.ProcessEnv): Promise<TriageDeps> {
     // else the in-memory fallback. Output is identical offline/CI; on a live-Redis
     // host this opens a connection — runTriageCli closes it (see the finally).
     seen: await createSeenStore({ env }),
+    ...(verifier ? { verifier: toVerifierHook(verifier) } : {}),
   };
 }
 
