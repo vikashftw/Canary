@@ -69,7 +69,14 @@ describe("the cached diff is a real, applicable patch of the source", () => {
   it("matches the shipped dashboard fixture (sample-resolution.json) exactly", () => {
     const fixture = JSON.parse(readFileSync(join(root, "fixtures/sample-resolution.json"), "utf8"));
     expect(isResolution(fixture)).toBe(true);
-    expect(cachedEntryFor(seeded)!.fixDiff).toBe(fixture.fixDiff);
+    const entry = cachedEntryFor(seeded)!;
+    expect(entry.fixDiff).toBe(fixture.fixDiff);
+    // pin the path too, so the dashboard renders the same test location the engine emits
+    expect(entry.regressionTestPath).toBe(fixture.regressionTestPath);
+  });
+
+  it("the cached entry is frozen (can't be mutated process-wide)", () => {
+    expect(Object.isFrozen(cachedEntryFor(seeded))).toBe(true);
   });
 });
 

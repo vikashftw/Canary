@@ -27,20 +27,25 @@ export interface CachedEntry {
 
 // Detection-time fields of the seeded Finding (match fixtures/sample-finding.json).
 // signature() reads only these, so the cache hits for any equivalent Finding.
+// `satisfies` compiler-enforces the detection field set against the Finding type
+// (so a typo/drift is a build error); the cast adapts it to signature()'s param.
 const SEED_DETECTION = {
   area: "checkout",
   expected: "Total for 2x $10 item == $20",
   observed: "Total shows $10",
   reproSteps: ["add item A", "add item A again", "open cart"],
-} as Finding;
+} satisfies Pick<Finding, "area" | "expected" | "observed" | "reproSteps">;
 
 /** The dedup signature that the cache is keyed on. Exported for tests/engine. */
-export const SEEDED_SIGNATURE = signature(SEED_DETECTION);
+export const SEEDED_SIGNATURE = signature(SEED_DETECTION as Finding);
 
 const CHECKOUT_TOTAL_FIX: CachedEntry = {
   rootCause:
     "Line total ignores quantity: computeSubtotal sums the unit price once per line " +
     "instead of price * qty (reference-app/cart.ts).",
+  // NB: bare `@@` (no line offsets) — kept identical to the shipped fixture and
+  // robust to source drift. The engine's on-disk applier (PR #6) must match by
+  // line content (not `git apply`, which needs real `@@ -n,m +n,m @@` offsets).
   fixDiff:
     "--- a/reference-app/cart.ts\n" +
     "+++ b/reference-app/cart.ts\n" +
@@ -67,6 +72,8 @@ test("checkout total equals the sum of line items (2x $10 == $20)", async ({ pag
 `,
   confidence: 0.99,
 };
+// Freeze the singleton so a caller can't poison the process-wide fallback.
+Object.freeze(CHECKOUT_TOTAL_FIX);
 
 /** signature → cached entry. */
 const CANONICAL_FIXES: Record<string, CachedEntry> = {
