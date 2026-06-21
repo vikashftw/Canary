@@ -8,7 +8,8 @@
     "node": ">=20"
   },
   "scripts": {
-    "explore": "tsx run.ts"
+    "explore": "tsx run.ts",
+    "verify": "tsx verify.ts"
   },
   "dependencies": {
     "@browserbasehq/sdk": "^2.0.0",

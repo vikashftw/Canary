@@ -249,3 +249,70 @@ export function truncateOutput(s: string, max = 16_000): string {
 function errMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
+
+/* --- factory: env-gated live verifier ------------------------------------ */
+
+export interface CreateVerifierOptions {
+  env?: NodeJS.ProcessEnv;
+  /** Default working dir for the run (the CLI passes its process cwd). */
+  cwd?: string;
+  /** Injectable process runner (tests). Defaults to the real execFile wrapper. */
+  run?: RunFn;
+}
+
+/**
+ * Build the live verifier from the environment, or null when verification is not
+ * enabled. Mirrors `createLLMClient` / `createTraceClient` / `createSeenStore`:
+ * the live impl activates ONLY when its env var is present, so an offline/CI run
+ * (no `BLOODHOUND_VERIFY`) leaves `Resolution.verified` exactly as before — false
+ * unless a verifier actually ran the regression test and it passed. This is the
+ * seam that makes `verified` honest in the real run paths (CLI + dashboard),
+ * rather than a field nothing ever sets (team verify-lane #3).
+ *
+ *   BLOODHOUND_VERIFY             truthy (1/true/yes/on) → enable; else null.
+ *   BLOODHOUND_VERIFY_CMD         command + base args, whitespace-split
+ *                                 (default "npx playwright test"); the paired
+ *                                 regression test path is appended as the last arg.
+ *   BLOODHOUND_VERIFY_CWD         working dir for the run (default `opts.cwd`).
+ *   BLOODHOUND_VERIFY_TIMEOUT_MS  per-run timeout (default CommandVerifier's 120s).
+ *
+ * Fails closed: a timeout, a non-zero exit, or a spawn error all read as
+ * not-verified (see `CommandVerifier` + `classifyExitCode`), so a broken or
+ * absent test runner can never manufacture a false `verified:true`.
+ */
+export function createVerifier(opts: CreateVerifierOptions = {}): Verifier | null {
+  // Optional-chain `env` rather than defaulting to `{}`: under Next's augmented
+  // `NodeJS.ProcessEnv` (NODE_ENV required) `{}` isn't assignable, and indexing a
+  // bare `{}` isn't allowed — `env?.X` works the same under the engine's and the
+  // web app's tsconfigs (the web build type-checks this file via `@engine/*`).
+  const env = opts.env;
+  if (!isEnabledFlag(env?.BLOODHOUND_VERIFY)) return null;
+
+  const spec = (env?.BLOODHOUND_VERIFY_CMD ?? "npx playwright test").trim();
+  const tokens = spec.split(/\s+/).filter(Boolean);
+  const command = tokens[0];
+  if (!command) return null; // BLOODHOUND_VERIFY_CMD blank → misconfigured, treat as disabled
+  const baseArgs = tokens.slice(1);
+
+  const timeoutMs = parsePositiveInt(env?.BLOODHOUND_VERIFY_TIMEOUT_MS);
+  return new CommandVerifier({
+    command,
+    // Target the regression test the engine paired with this fix.
+    args: (ctx) => [...baseArgs, ctx.regressionTest.path],
+    cwd: env?.BLOODHOUND_VERIFY_CWD || opts.cwd,
+    ...(timeoutMs !== null ? { timeoutMs } : {}),
+    run: opts.run,
+  });
+}
+
+/** Truthy env flag: `1`/`true`/`yes`/`on` (case-insensitive); anything else is off. */
+function isEnabledFlag(raw: string | undefined): boolean {
+  return raw !== undefined && /^(1|true|yes|on)$/i.test(raw.trim());
+}
+
+/** A positive integer from an env string, or null if absent/blank/invalid. */
+function parsePositiveInt(raw: string | undefined): number | null {
+  if (raw === undefined || raw.trim() === "") return null;
+  const n = Number(raw);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}

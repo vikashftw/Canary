@@ -142,7 +142,7 @@ describe("the cached canonical fix is itself a valid Resolution (the demo's fall
     expect(rt).not.toBeNull();
     expect(rt!.path).toMatch(/\.spec\.ts$/);
     expect(rt!.content).toContain("@playwright/test");
-    expect(rt!.content).toContain("toBe(20)"); // the invariant
-    expect(rt!.content).not.toContain("toBe(10)"); // never the buggy value
+    expect(rt!.content).toContain("toBe(52)"); // the invariant ($52 = 2 × $26)
+    expect(rt!.content).not.toContain("toBe(26)"); // never the buggy value ($26)
   });
 });
