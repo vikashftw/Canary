@@ -18,7 +18,7 @@ export function ProductCard({
   pending: boolean;
 }) {
   return (
-    <div className="group relative flex flex-col rounded-xl border border-border bg-panel-2/60 p-4 transition-colors hover:border-violet/30">
+    <div className="group relative flex flex-col rounded-xl border border-border bg-panel p-4 transition-colors hover:border-accent/30">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="truncate text-[15px] font-medium text-foreground">
@@ -43,7 +43,7 @@ export function ProductCard({
         data-testid={`add-${product.id}`}
         onClick={() => onAdd(product.id)}
         disabled={pending}
-        className="mt-4 inline-flex items-center justify-center gap-1.5 rounded-lg border border-violet/30 bg-violet/10 px-3 py-2 font-mono text-[12px] font-medium text-violet transition-colors hover:bg-violet/20 disabled:cursor-not-allowed disabled:opacity-50"
+        className="mt-4 inline-flex items-center justify-center gap-1.5 rounded-lg border border-accent/30 bg-accent/10 px-3 py-2 font-mono text-[12px] font-medium text-accent transition-colors hover:bg-accent/20 disabled:cursor-not-allowed disabled:opacity-50"
       >
         <PlusGlyph />
         Add to cart

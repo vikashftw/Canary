@@ -106,13 +106,13 @@ export default function CheckoutPage() {
           BLOODHOUND
         </span>
         <span className="font-mono text-[12px] text-muted">/ checkout</span>
-        <span className="ml-1 inline-flex items-center gap-1.5 rounded-full border border-violet/30 bg-violet/10 px-2 py-0.5 font-mono text-[10px] text-violet">
-          <span className="bh-pulse h-1.5 w-1.5 rounded-full bg-violet" />
+        <span className="ml-1 inline-flex items-center gap-1.5 rounded-full border border-muted/30 bg-panel-2 px-2 py-0.5 font-mono text-[10px] text-muted">
+          <span className="bh-pulse h-1.5 w-1.5 rounded-full bg-emerald" />
           TRACED
         </span>
         <Link
           href="/"
-          className="ml-auto rounded-full border border-border bg-panel-2 px-3 py-1 font-mono text-[11px] text-foreground/70 transition-colors hover:border-accent/40 hover:text-foreground"
+          className="ml-auto rounded-full border border-border bg-panel-2 px-3 py-1 font-mono text-[11px] text-muted transition-colors hover:border-accent/40 hover:text-foreground"
         >
           ← dashboard
         </Link>
@@ -122,14 +122,14 @@ export default function CheckoutPage() {
         <div>
           <h1 className="max-w-xl text-2xl font-semibold leading-tight tracking-tight text-foreground sm:text-[2rem]">
             Sentry billing{" "}
-            <span className="text-violet">checkout</span>
+            <span className="text-accent">checkout</span>
           </h1>
           <p className="mt-3 max-w-lg text-[14px] leading-relaxed text-muted">
             Add plans to the cart. Every line total is correct — but the order
             total is{" "}
-            <span className="text-foreground/80">computed on the server</span>,
+            <span className="text-foreground">computed on the server</span>,
             and it&apos;s{" "}
-            <span className="text-accent">silently wrong</span>. Nothing throws,
+            <span className="text-accent font-medium">silently wrong</span>. Nothing throws,
             so error monitoring stays green.
           </p>
         </div>
@@ -143,7 +143,7 @@ export default function CheckoutPage() {
       {/* ── Storefront + cart grid ───────────────────────────────────────── */}
       <div className="mt-9 grid grid-cols-1 gap-5 lg:grid-cols-[1.6fr_1fr]">
         {/* Catalog */}
-        <Panel label="catalog · sentry plans" accent="violet">
+        <Panel label="catalog · sentry plans" accent="neutral">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {CATALOG.map((product) => (
               <ProductCard
@@ -171,7 +171,7 @@ export default function CheckoutPage() {
       {/* ── Footer: trace + status ───────────────────────────────────────── */}
       <footer className="mt-8 flex flex-col items-start gap-3 border-t border-border pt-5 text-[12px] text-muted sm:flex-row sm:items-center">
         <span className="inline-flex items-center gap-2">
-          <Badge tone="violet">sentry</Badge>
+          <Badge tone="neutral">sentry</Badge>
           <TraceLabel traceId={traceId} />
         </span>
         {error && (
@@ -179,7 +179,7 @@ export default function CheckoutPage() {
             error: {error}
           </span>
         )}
-        <span className="font-mono text-[11px] text-muted/80 sm:ml-auto">
+        <span className="font-mono text-[11px] text-muted sm:ml-auto">
           POST /api/checkout/add · GET cart · POST reset
         </span>
       </footer>
@@ -190,22 +190,22 @@ export default function CheckoutPage() {
 /** Subtle mono/muted trace id — sells the Sentry correlation tie-in. */
 function TraceLabel({ traceId }: { traceId?: string }) {
   return (
-    <span className="font-mono text-[11px] text-muted/80">
+    <span className="font-mono text-[11px] text-muted">
       trace:{" "}
-      <span className="text-violet/80">{traceId ?? "—"}</span>
+      <span className="text-foreground/70">{traceId ?? "—"}</span>
     </span>
   );
 }
 
-/** Minimal bloodhound/scent mark — a paw-ish target glyph (matches dashboard). */
+/** Minimal bloodhound/scent mark — a paw-ish target glyph (clay, matches dashboard). */
 function BloodhoundMark() {
   return (
     <svg viewBox="0 0 24 24" className="h-6 w-6 text-accent" fill="none" aria-hidden>
       <circle cx="12" cy="13" r="4.5" stroke="currentColor" strokeWidth="1.6" />
       <circle cx="12" cy="13" r="1.4" fill="currentColor" />
-      <circle cx="6.5" cy="7" r="1.5" fill="currentColor" opacity="0.85" />
-      <circle cx="12" cy="4.5" r="1.5" fill="currentColor" opacity="0.85" />
-      <circle cx="17.5" cy="7" r="1.5" fill="currentColor" opacity="0.85" />
+      <circle cx="6.5" cy="7" r="1.5" fill="currentColor" opacity="0.7" />
+      <circle cx="12" cy="4.5" r="1.5" fill="currentColor" opacity="0.7" />
+      <circle cx="17.5" cy="7" r="1.5" fill="currentColor" opacity="0.7" />
     </svg>
   );
 }

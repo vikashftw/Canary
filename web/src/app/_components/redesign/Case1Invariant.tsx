@@ -42,6 +42,730 @@ interface AgentRun {
 const TERMINAL: Set<AgentStatus> = new Set(["caught", "clean", "error"]);
 
 // ---------------------------------------------------------------------------
+// Fullscreen browser overlay
+// ---------------------------------------------------------------------------
+
+/**
+ * FullscreenBrowser — wraps any browser-chrome content in a fixed overlay.
+ * Triggered by a small expand icon on the chrome bar; dismissed by the ✕
+ * button or Esc key. The Esc listener lives in a useEffect with cleanup so
+ * no synchronous setState ever fires inside the effect body.
+ */
+function FullscreenBrowser({
+  open,
+  onClose,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  // Esc closes — safe pattern: listener registered in effect, cleanup returns.
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", handler);
+    return () => document.removeEventListener("keydown", handler);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  return (
+    <div
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 60,
+        background: C.bg,
+        display: "flex",
+        flexDirection: "column",
+      }}
+    >
+      {/* Fullscreen close bar */}
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "flex-end",
+          padding: "8px 14px",
+          borderBottom: `1px solid ${C.border}`,
+          background: C.card2,
+          flexShrink: 0,
+        }}
+      >
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Exit fullscreen"
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 6,
+            padding: "5px 12px",
+            borderRadius: 999,
+            border: `1px solid ${C.border2}`,
+            background: C.card,
+            color: C.muted,
+            font: `500 11px/1 ${MONO}`,
+            cursor: "pointer",
+          }}
+        >
+          <svg viewBox="0 0 16 16" width="12" height="12" fill="none" aria-hidden>
+            <path
+              d="M10 3h3v3M6 13H3v-3M3 3l4 4M13 13l-4-4"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          Exit fullscreen · Esc
+        </button>
+      </div>
+      {/* Content fills the rest */}
+      <div style={{ flex: 1, overflow: "hidden", display: "flex", flexDirection: "column" }}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Static checkout body — REAL catalog: Team Seat $26 × qty 2 → should be $52
+// ---------------------------------------------------------------------------
+
+function StaticCheckoutBody({ caught }: { caught: boolean }) {
+  const totalStyle: React.CSSProperties = caught
+    ? { font: `600 16px/1 ${MONO}`, color: C.clay }
+    : { font: `600 16px/1 ${MONO}`, color: C.ink };
+
+  return (
+    <div
+      style={{
+        flex: 1,
+        display: "grid",
+        gridTemplateColumns: "1.25fr 1fr",
+        gap: 18,
+        padding: "22px 24px",
+      }}
+    >
+      {/* Left column — cart */}
+      <div>
+        <div style={{ font: `600 15px/1 ${SANS}`, color: C.ink }}>Your cart</div>
+        <div
+          style={{
+            marginTop: 16,
+            display: "flex",
+            gap: 13,
+            alignItems: "center",
+            paddingBottom: 16,
+            borderBottom: `1px solid ${C.hair}`,
+          }}
+        >
+          {/* Product image placeholder */}
+          <div
+            style={{
+              height: 54,
+              width: 54,
+              borderRadius: 10,
+              background: C.card2,
+              border: `1px solid ${C.border}`,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              color: C.faint,
+            }}
+          >
+            <svg viewBox="0 0 24 24" width="26" height="26" fill="none">
+              <rect x="3" y="8" width="18" height="11" rx="2" stroke="currentColor" strokeWidth="1.4" />
+              <path d="M8 8V6a4 4 0 0 1 8 0v2" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+              <circle cx="9.5" cy="13.5" r="1" fill="currentColor" />
+              <circle cx="14.5" cy="13.5" r="1" fill="currentColor" />
+            </svg>
+          </div>
+
+          {/* Product info */}
+          <div style={{ flex: 1 }}>
+            <div style={{ font: `600 13.5px/1.2 ${SANS}`, color: C.ink }}>Team Seat</div>
+            <div style={{ marginTop: 3, font: `400 12px/1 ${MONO}`, color: C.muted }}>
+              $26.00 each
+            </div>
+          </div>
+
+          {/* Qty pill */}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              border: `1px solid ${C.border}`,
+              borderRadius: 999,
+              padding: "4px 4px 4px 12px",
+            }}
+          >
+            <span style={{ font: `400 12px/1 ${MONO}`, color: C.muted }}>qty</span>
+            <span
+              style={{
+                height: 24,
+                width: 24,
+                borderRadius: 999,
+                background: C.card2,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                font: `600 13px/1 ${MONO}`,
+                color: C.ink,
+              }}
+            >
+              2
+            </span>
+          </div>
+        </div>
+
+        <div style={{ marginTop: 14, font: `400 12px/1.5 ${SANS}`, color: C.muted }}>
+          Same seat added twice — line quantity is 2.
+        </div>
+      </div>
+
+      {/* Right column — order summary */}
+      <div
+        style={{
+          background: C.card2,
+          border: `1px solid ${C.border}`,
+          borderRadius: 12,
+          padding: 16,
+          alignSelf: "start",
+        }}
+      >
+        <div
+          style={{
+            font: `500 11px/1 ${MONO}`,
+            letterSpacing: "0.14em",
+            textTransform: "uppercase",
+            color: C.muted,
+          }}
+        >
+          Order summary
+        </div>
+
+        <div
+          style={{
+            marginTop: 14,
+            display: "flex",
+            justifyContent: "space-between",
+            font: `400 13px/1 ${SANS}`,
+            color: C.ink,
+          }}
+        >
+          <span>Subtotal</span>
+          <span style={{ fontFamily: MONO }}>$26.00</span>
+        </div>
+
+        <div
+          style={{
+            marginTop: 10,
+            display: "flex",
+            justifyContent: "space-between",
+            font: `400 13px/1 ${SANS}`,
+            color: C.muted,
+          }}
+        >
+          <span>Shipping</span>
+          <span style={{ fontFamily: MONO }}>Free</span>
+        </div>
+
+        <div
+          style={{
+            marginTop: 14,
+            paddingTop: 14,
+            borderTop: `1px solid ${C.border}`,
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+          }}
+        >
+          <span style={{ font: `600 14px/1 ${SANS}`, color: C.ink }}>Total</span>
+          <span style={totalStyle}>$26.00</span>
+        </div>
+
+        {/* Invariant-broken alert — only when caught */}
+        {caught && (
+          <div
+            style={{
+              marginTop: 10,
+              display: "flex",
+              alignItems: "center",
+              gap: 7,
+              background: C.clayBg,
+              border: `1px solid ${C.clayBorder}`,
+              borderRadius: 8,
+              padding: "7px 10px",
+            }}
+          >
+            <svg viewBox="0 0 20 20" width="13" height="13" fill="none" style={{ color: C.clay, flexShrink: 0 }}>
+              <path d="M10 6v5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              <circle cx="10" cy="14.4" r="1.1" fill="currentColor" />
+            </svg>
+            <span style={{ font: `500 12px/1.3 ${SANS}`, color: C.clay }}>
+              Invariant broken — expected{" "}
+              <b style={{ fontFamily: MONO }}>$52.00</b>
+            </span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// ChromeWindow — browser-chrome frame with optional fullscreen toggle
+// ---------------------------------------------------------------------------
+
+function ChromeWindow({
+  liveViewUrl,
+  isLive,
+  caught,
+  isIdle,
+  onIdleRun,
+  accentColor,
+  label,
+}: {
+  liveViewUrl?: string;
+  isLive: boolean;
+  caught: boolean;
+  isIdle: boolean;
+  onIdleRun?: () => void;
+  accentColor: string;
+  label: string;
+}) {
+  const [fullscreen, setFullscreen] = useState(false);
+  const handleClose = useCallback(() => setFullscreen(false), []);
+
+  const liveDotColor = isLive ? accentColor : C.faint;
+  const liveDotAnim: React.CSSProperties = isLive
+    ? { animation: "bhPulse 1.8s ease-in-out infinite" }
+    : {};
+
+  const chromeBar = (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 10,
+        padding: "11px 14px",
+        borderBottom: `1px solid ${C.border}`,
+        background: C.card2,
+        flexShrink: 0,
+      }}
+    >
+      {/* Traffic lights */}
+      <span style={{ display: "flex", gap: 6 }}>
+        <span style={{ height: 11, width: 11, borderRadius: 999, background: C.border2 }} />
+        <span style={{ height: 11, width: 11, borderRadius: 999, background: C.border2 }} />
+        <span style={{ height: 11, width: 11, borderRadius: 999, background: C.border2 }} />
+      </span>
+
+      {/* Address pill */}
+      <span
+        style={{
+          flex: 1,
+          display: "flex",
+          alignItems: "center",
+          gap: 7,
+          justifyContent: "center",
+          background: C.card,
+          border: `1px solid ${C.border}`,
+          borderRadius: 999,
+          padding: "5px 12px",
+          maxWidth: 340,
+          margin: "0 auto",
+          font: `400 12px/1 ${MONO}`,
+          color: C.muted,
+        }}
+      >
+        <svg viewBox="0 0 16 16" width="11" height="11" fill="none" style={{ color: C.muted }}>
+          <rect x="3" y="7" width="10" height="6.5" rx="1.4" stroke="currentColor" strokeWidth="1.2" />
+          <path d="M5.2 7V5.4a2.8 2.8 0 0 1 5.6 0V7" stroke="currentColor" strokeWidth="1.2" />
+        </svg>
+        checkout.acme.store/cart
+      </span>
+
+      {/* Live badge dot */}
+      <span
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          gap: 5,
+          font: `500 10px/1 ${MONO}`,
+          color: liveDotColor,
+          flexShrink: 0,
+        }}
+      >
+        <span
+          style={{
+            height: 6,
+            width: 6,
+            borderRadius: 999,
+            background: liveDotColor,
+            ...liveDotAnim,
+          }}
+        />
+        {isLive ? "LIVE" : "IDLE"}
+      </span>
+
+      {/* Fullscreen toggle */}
+      <button
+        type="button"
+        onClick={() => setFullscreen(true)}
+        aria-label={`Expand ${label} to fullscreen`}
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+          height: 24,
+          width: 24,
+          borderRadius: 6,
+          border: `1px solid ${C.border2}`,
+          background: "transparent",
+          color: C.muted,
+          cursor: "pointer",
+          flexShrink: 0,
+          padding: 0,
+        }}
+      >
+        <svg viewBox="0 0 16 16" width="11" height="11" fill="none" aria-hidden>
+          <path
+            d="M10 2h4v4M6 14H2v-4M2 2l5 5M14 14l-5-5"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </button>
+    </div>
+  );
+
+  const body = (
+    <div style={{ flex: 1, position: "relative", display: "flex", flexDirection: "column", minHeight: 0 }}>
+      {liveViewUrl ? (
+        <iframe
+          src={liveViewUrl}
+          title={`Browserbase live view — ${label}`}
+          allow="fullscreen"
+          allowFullScreen
+          style={{ flex: 1, width: "100%", border: 0, display: "block", background: C.card }}
+        />
+      ) : (
+        <StaticCheckoutBody caught={caught} />
+      )}
+
+      {/* Idle overlay */}
+      {isIdle && (
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            background: "rgba(240,238,230,0.82)",
+            backdropFilter: "blur(2px)",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 14,
+          }}
+        >
+          <button
+            type="button"
+            onClick={onIdleRun}
+            style={{
+              height: 60,
+              width: 60,
+              borderRadius: 999,
+              border: `1px solid ${C.clayBorder2}`,
+              background: C.clayRing,
+              color: C.clay,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              cursor: "pointer",
+            }}
+          >
+            <svg viewBox="0 0 20 20" width="22" height="22" fill="currentColor">
+              <path d="M6 4.5l9 5.5-9 5.5z" />
+            </svg>
+          </button>
+          <div style={{ font: `500 13px/1 ${MONO}`, color: C.muted }}>
+            Press Run to start the live session
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  const frameStyle: React.CSSProperties = {
+    position: "relative",
+    background: C.card,
+    border: `1px solid ${C.border}`,
+    borderRadius: 16,
+    overflow: "hidden",
+    boxShadow: "0 24px 60px -18px rgba(40,30,20,0.22)",
+    minHeight: 380,
+    display: "flex",
+    flexDirection: "column",
+  };
+
+  return (
+    <>
+      {/* Inline frame */}
+      <div style={frameStyle}>
+        {chromeBar}
+        {body}
+      </div>
+
+      {/* Fullscreen overlay */}
+      <FullscreenBrowser open={fullscreen} onClose={handleClose}>
+        <div
+          style={{
+            flex: 1,
+            display: "flex",
+            flexDirection: "column",
+            background: C.card,
+            overflow: "hidden",
+          }}
+        >
+          {chromeBar}
+          {body}
+        </div>
+      </FullscreenBrowser>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// AgentAuditLog — right-column panel driven by run status
+// ---------------------------------------------------------------------------
+
+interface AuditEntry {
+  id: string;
+  lead: string;
+  detail?: string;
+  caught?: boolean;
+  tone: "muted" | "ink" | "clay" | "green";
+}
+
+const toneColor: Record<AuditEntry["tone"], string> = {
+  muted: C.muted,
+  ink: C.ink,
+  clay: C.clay,
+  green: C.green,
+};
+
+function AuditRow({ e }: { e: AuditEntry }) {
+  const rowStyle: React.CSSProperties = e.caught
+    ? {
+        display: "flex",
+        flexDirection: "column",
+        gap: 3,
+        margin: "6px -12px",
+        padding: "11px 12px",
+        borderRadius: 9,
+        background: C.clayAuditBg,
+        border: `1px solid ${C.clayAuditBorder}`,
+        animation: "bhAuditIn .35s ease both",
+      }
+    : {
+        display: "flex",
+        flexDirection: "column",
+        gap: 2,
+        padding: "9px 0",
+        borderBottom: `1px solid ${C.hair}`,
+        animation: "bhAuditIn .35s ease both",
+      };
+
+  const leadStyle: React.CSSProperties = e.caught
+    ? { font: `600 15px/1.35 ${SANS}`, color: C.clay }
+    : { font: `600 13px/1.35 ${SANS}`, color: toneColor[e.tone] };
+
+  return (
+    <div style={rowStyle}>
+      <span style={leadStyle}>{e.lead}</span>
+      {e.detail && (
+        <span style={{ font: `400 12px/1.4 ${SANS}`, color: C.muted }}>{e.detail}</span>
+      )}
+    </div>
+  );
+}
+
+function buildAuditEntries(
+  status: AgentStatus | null,
+  launching: boolean,
+  run: AgentRun | null,
+  isPhase2: boolean,
+): AuditEntry[] {
+  if (!status && !launching) return [];
+  const entries: AuditEntry[] = [];
+
+  // Step 1 — always shown once started
+  entries.push({
+    id: "spawn",
+    lead: "Agent spawned · Browserbase session",
+    detail: run?.sessionId ? `session ${run.sessionId.slice(0, 8)}…` : "initializing…",
+    tone: "ink",
+  });
+
+  if (status === "starting" || status === "live" || status === "caught" || status === "clean" || status === "error") {
+    entries.push({
+      id: "drive",
+      lead: isPhase2
+        ? "Driving checkout · add Team Seat ×2 (fix applied)"
+        : "Driving checkout · add Team Seat ×2",
+      detail: "navigating cart → asserting invariant",
+      tone: "ink",
+    });
+  }
+
+  if (status === "caught") {
+    entries.push({
+      id: "caught",
+      lead: "CAUGHT — total $26 ≠ line items $52",
+      detail: "computeTotal ignores quantity · off by $26",
+      caught: true,
+      tone: "clay",
+    });
+    if (run?.findingId) {
+      entries.push({
+        id: "filed",
+        lead: `Finding filed · trace ${run.findingId.slice(0, 10)}…`,
+        detail: run.replayUrl ? "replay available" : "logged to Sentry",
+        tone: "clay",
+      });
+    }
+  }
+
+  if (status === "clean") {
+    entries.push({
+      id: "clean",
+      lead: "FIX VERIFIED — total $52 matches line items",
+      detail: "invariant holds · cart.total === Σ lineItems",
+      tone: "green",
+    });
+  }
+
+  if (status === "error") {
+    entries.push({
+      id: "error",
+      lead: `Error — ${run?.error ?? "agent failed"}`,
+      detail: "check logs",
+      tone: "clay",
+    });
+  }
+
+  return entries;
+}
+
+function AgentAuditLog({
+  status,
+  launching,
+  run,
+  accentColor,
+  isPhase2,
+  isIdle,
+}: {
+  status: AgentStatus | null;
+  launching: boolean;
+  run: AgentRun | null;
+  accentColor: string;
+  isPhase2: boolean;
+  isIdle: boolean;
+}) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const entries = buildAuditEntries(status, launching, run, isPhase2);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [entries.length]);
+
+  const dotColor = isIdle ? C.faint : accentColor;
+  const dotAnim: React.CSSProperties = (!isIdle && (status === "live" || launching))
+    ? { animation: "bhPulse 1.8s ease-in-out infinite" }
+    : {};
+
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        background: C.card,
+        border: `1px solid ${C.border}`,
+        borderRadius: 16,
+        overflow: "hidden",
+        minHeight: 380,
+      }}
+    >
+      {/* Header */}
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+          padding: "13px 16px",
+          borderBottom: `1px solid ${C.border}`,
+          flexShrink: 0,
+        }}
+      >
+        <span
+          style={{
+            height: 6,
+            width: 6,
+            borderRadius: 999,
+            background: dotColor,
+            flexShrink: 0,
+            ...dotAnim,
+          }}
+        />
+        <span style={eyebrow}>Agent Activity</span>
+        <span style={{ marginLeft: "auto", font: `400 11px/1 ${MONO}`, color: C.faint }}>
+          action · step
+        </span>
+      </div>
+
+      {/* Body */}
+      <div
+        ref={scrollRef}
+        style={{
+          flex: 1,
+          overflowY: "auto",
+          padding: "8px 16px 14px",
+        }}
+      >
+        {isIdle || (!launching && !status) ? (
+          <div
+            style={{
+              minHeight: 280,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              textAlign: "center",
+              font: `400 12.5px/1.5 ${SANS}`,
+              color: C.faint,
+              padding: "0 18px",
+            }}
+          >
+            Press Run to start the live session
+          </div>
+        ) : (
+          entries.map((e) => <AuditRow key={e.id} e={e} />)
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Case1Invariant
 // ---------------------------------------------------------------------------
 
@@ -213,6 +937,9 @@ export function Case1Invariant() {
   const run2Running = launching2 || status2 === "starting" || status2 === "live";
   const canStartRun2 = run1Caught && !run2Running && !run2Clean && !run2Errored;
   const phase2Started = !!run2Id || launching2;
+  const run1Idle = !run1Id && !launching1;
+  const run1IsLive = status1 === "live";
+  const run2IsLive = status2 === "live";
 
   return (
     <div
@@ -315,91 +1042,126 @@ export function Case1Invariant() {
           </div>
         </div>
 
-        {/* PHASE 1 — DETECT */}
+        {/* ================================================================ */}
+        {/* PHASE 1 — DETECT                                                 */}
+        {/* ================================================================ */}
         <div style={{ marginTop: 16 }}>
-          <PhaseBlock
-            phaseNum={1}
-            phaseLabel="Detect the bug"
-            accentColor={C.clay}
-            accentBg={C.clayBg}
-            accentBorder={C.clayBorder}
-          >
-            {/* Phase 1 controls */}
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 10,
-                flexWrap: "wrap",
-                marginBottom: run1?.liveViewUrl || run1Caught || run1Errored || run1Running ? 14 : 0,
-              }}
-            >
-              <RunButton
-                isRunning={run1Running}
-                onClick={() => { void handleStartRun1(); }}
-                label="Run live agent"
-                color={C.clay}
-                colorBg={C.clayBg}
-                colorBorder={C.clayBorder}
-              />
-              {(run1Running || status1) && (
-                <RunStatusBadge
-                  launching={launching1}
-                  status={status1}
-                  launchError={launchError1}
-                  accentColor={C.clay}
-                  accentBg={C.clayBg}
-                  accentBorder={C.clayBorder}
-                  terminalLabel="CAUGHT"
-                  terminalColor={C.clay}
-                  terminalBg={C.clayBg}
-                  terminalBorder={C.clayBorder}
+          <div style={{ ...cardShell, overflow: "hidden" }}>
+            {/* Phase 1 header */}
+            <div style={{ ...panelHeader, background: C.card2 }}>
+              <span
+                style={{
+                  height: 20,
+                  width: 20,
+                  borderRadius: 999,
+                  background: C.clayBg,
+                  border: `1px solid ${C.clayBorder}`,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  font: `700 10px/1 ${MONO}`,
+                  color: C.clay,
+                  flexShrink: 0,
+                }}
+              >
+                1
+              </span>
+              <span
+                style={{
+                  font: `600 11px/1 ${MONO}`,
+                  letterSpacing: "0.14em",
+                  textTransform: "uppercase",
+                  color: C.clay,
+                }}
+              >
+                Detect the bug
+              </span>
+              {/* Phase 1 run button in header row */}
+              <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8 }}>
+                {(run1Running || status1) && (
+                  <RunStatusBadge
+                    launching={launching1}
+                    status={status1}
+                    launchError={launchError1}
+                    accentColor={C.clay}
+                    accentBg={C.clayBg}
+                    accentBorder={C.clayBorder}
+                    terminalLabel="CAUGHT"
+                    terminalColor={C.clay}
+                    terminalBg={C.clayBg}
+                    terminalBorder={C.clayBorder}
+                  />
+                )}
+                <RunButton
+                  isRunning={run1Running}
+                  onClick={() => { void handleStartRun1(); }}
+                  label="Run live agent"
+                  color={C.clay}
+                  colorBg={C.clayBg}
+                  colorBorder={C.clayBorder3}
                 />
-              )}
+              </div>
             </div>
 
-            {/* Run 1 live-view iframe (AutonomyBrowser chrome) */}
-            {run1?.liveViewUrl && (
-              <LiveViewFrame
-                src={run1.liveViewUrl}
-                runLabel="1 · catching the bug"
-                live={status1 === "live"}
-                dotColor={C.clay}
-                borderColor={C.clayBorder}
-              />
-            )}
+            {/* Phase 1 live zone — 2-col grid */}
+            <div style={{ padding: "16px 18px" }}>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1.62fr 1fr",
+                  gap: 16,
+                  alignItems: "stretch",
+                }}
+              >
+                {/* LEFT — browser chrome window */}
+                <ChromeWindow
+                  liveViewUrl={run1?.liveViewUrl}
+                  isLive={run1IsLive}
+                  caught={run1Caught}
+                  isIdle={run1Idle}
+                  onIdleRun={() => { void handleStartRun1(); }}
+                  accentColor={C.clay}
+                  label="run 1"
+                />
 
-            {/* CAUGHT banner */}
-            {run1Caught && (
-              <CaughtBanner
-                expected={run1?.expected}
-                observed={run1?.observed}
-                findingId={run1?.findingId}
-                replayUrl={run1?.replayUrl}
-              />
-            )}
+                {/* RIGHT — audit log */}
+                <AgentAuditLog
+                  status={status1}
+                  launching={launching1}
+                  run={run1}
+                  accentColor={C.clay}
+                  isPhase2={false}
+                  isIdle={run1Idle}
+                />
+              </div>
 
-            {/* Error */}
-            {run1Errored && (
-              <ErrorBanner message={launchError1 ?? run1?.error ?? "agent error"} />
-            )}
+              {/* Error */}
+              {run1Errored && (
+                <div style={{ marginTop: 14 }}>
+                  <ErrorBanner message={launchError1 ?? run1?.error ?? "agent error"} />
+                </div>
+              )}
 
-            {/* Idle / running ticker */}
-            {!run1Caught && !run1Errored && (
-              <AgentTicker
-                status={status1}
-                launching={launching1}
-                startedAt={run1?.startedAt}
-                idleHint="Click Run live agent to spawn the Stagehand agent. You'll watch it drive checkout live."
-                activeColor={C.clay}
-              />
-            )}
+              {/* CAUGHT detail banner */}
+              {run1Caught && (
+                <div style={{ marginTop: 14 }}>
+                  <CaughtBanner
+                    expected={run1?.expected}
+                    observed={run1?.observed}
+                    findingId={run1?.findingId}
+                    replayUrl={run1?.replayUrl}
+                  />
+                </div>
+              )}
 
-            {/* Log tail */}
-            {run1 && run1.log.length > 0 && (
-              <LogTail lines={run1.log} done={TERMINAL.has(run1.status)} />
-            )}
-          </PhaseBlock>
+              {/* Log tail */}
+              {run1 && run1.log.length > 0 && (
+                <div style={{ marginTop: 14 }}>
+                  <LogTail lines={run1.log} done={TERMINAL.has(run1.status)} />
+                </div>
+              )}
+            </div>
+          </div>
         </div>
 
         {/* THEN divider */}
@@ -425,99 +1187,204 @@ export function Case1Invariant() {
           <span style={{ height: 1, flex: 1, background: C.border }} />
         </div>
 
-        {/* PHASE 2 — VERIFY */}
-        <PhaseBlock
-          phaseNum={2}
-          phaseLabel="Verify the fix"
-          accentColor={C.green}
-          accentBg={C.greenBg}
-          accentBorder={C.greenBorder}
-        >
-          {/* Phase 2 controls */}
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 10,
-              flexWrap: "wrap",
-              marginBottom: phase2Started || run2?.liveViewUrl || run2Clean || run2Errored ? 14 : 0,
-            }}
-          >
-            <VerifyButton
-              isRunning={run2Running}
-              enabled={canStartRun2}
-              onClick={() => { void handleStartRun2(); }}
-            />
-            {phase2Started && (
-              <RunStatusBadge
-                launching={launching2}
-                status={status2}
-                launchError={launchError2}
-                accentColor={C.green}
-                accentBg={C.greenBg}
-                accentBorder={C.greenBorder}
-                terminalLabel="CLEAN"
-                terminalColor={C.green}
-                terminalBg={C.greenBg}
-                terminalBorder={C.greenBorder}
-              />
-            )}
-          </div>
-
-          {/* Hint when phase 1 not complete */}
-          {!phase2Started && !run1Caught && (
-            <p
+        {/* ================================================================ */}
+        {/* PHASE 2 — VERIFY                                                 */}
+        {/* ================================================================ */}
+        <div style={{ ...cardShell, overflow: "hidden" }}>
+          {/* Phase 2 header */}
+          <div style={{ ...panelHeader, background: C.card2 }}>
+            <span
               style={{
-                font: `400 12px/1.5 ${MONO}`,
-                color: C.muted,
-                margin: 0,
+                height: 20,
+                width: 20,
+                borderRadius: 999,
+                background: C.greenBg,
+                border: `1px solid ${C.greenBorder}`,
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                font: `700 10px/1 ${MONO}`,
+                color: C.green,
+                flexShrink: 0,
               }}
             >
-              Complete Phase 1 (catch the bug) to unlock this step.
-            </p>
-          )}
+              2
+            </span>
+            <span
+              style={{
+                font: `600 11px/1 ${MONO}`,
+                letterSpacing: "0.14em",
+                textTransform: "uppercase",
+                color: C.green,
+              }}
+            >
+              Verify the fix
+            </span>
+            {/* Phase 2 controls in header */}
+            <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8 }}>
+              {phase2Started && (
+                <RunStatusBadge
+                  launching={launching2}
+                  status={status2}
+                  launchError={launchError2}
+                  accentColor={C.green}
+                  accentBg={C.greenBg}
+                  accentBorder={C.greenBorder}
+                  terminalLabel="CLEAN"
+                  terminalColor={C.green}
+                  terminalBg={C.greenBg}
+                  terminalBorder={C.greenBorder}
+                />
+              )}
+              <VerifyButton
+                isRunning={run2Running}
+                enabled={canStartRun2}
+                onClick={() => { void handleStartRun2(); }}
+              />
+            </div>
+          </div>
 
-          {/* Run 2 live-view iframe */}
-          {run2?.liveViewUrl && (
-            <LiveViewFrame
-              src={run2.liveViewUrl}
-              runLabel="2 · fix verified"
-              live={status2 === "live"}
-              dotColor={C.green}
-              borderColor={C.greenBorder}
-            />
-          )}
+          {/* Phase 2 live zone */}
+          <div style={{ padding: "16px 18px" }}>
+            {/* Hint when phase 1 not complete */}
+            {!phase2Started && !run1Caught && (
+              <p style={{ font: `400 12px/1.5 ${MONO}`, color: C.muted, margin: "0 0 14px" }}>
+                Complete Phase 1 (catch the bug) to unlock this step.
+              </p>
+            )}
 
-          {/* SUCCESS banner */}
-          {run2Clean && (
-            <VerifiedBanner
-              expected={run2?.expected}
-              observed={run2?.observed}
-              replayUrl={run2?.replayUrl}
-            />
-          )}
+            {/* 2-col grid — shown when phase 2 has started */}
+            {phase2Started && (
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1.62fr 1fr",
+                  gap: 16,
+                  alignItems: "stretch",
+                }}
+              >
+                {/* LEFT — browser chrome (green accent) */}
+                <ChromeWindow
+                  liveViewUrl={run2?.liveViewUrl}
+                  isLive={run2IsLive}
+                  caught={false}
+                  isIdle={false}
+                  accentColor={C.green}
+                  label="run 2"
+                />
 
-          {/* Error */}
-          {run2Errored && (
-            <ErrorBanner message={launchError2 ?? run2?.error ?? "agent error"} />
-          )}
+                {/* RIGHT — audit log (green accent) */}
+                <AgentAuditLog
+                  status={status2}
+                  launching={launching2}
+                  run={run2}
+                  accentColor={C.green}
+                  isPhase2={true}
+                  isIdle={false}
+                />
+              </div>
+            )}
 
-          {/* Running ticker */}
-          {phase2Started && !run2Clean && !run2Errored && (
-            <AgentTicker
-              status={status2}
-              launching={launching2}
-              startedAt={run2?.startedAt}
-              idleHint="Agent starting — verifying the fix in a fresh Browserbase sandbox."
-              activeColor={C.green}
-            />
-          )}
+            {/* FIX VERIFIED banner */}
+            {run2Clean && (
+              <div style={{ marginTop: 14 }}>
+                {/* Green verified banner */}
+                <div
+                  style={{
+                    borderRadius: 12,
+                    border: `1px solid ${C.greenBorder2}`,
+                    background: C.greenBg,
+                    padding: "16px 18px",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 10,
+                      marginBottom: 10,
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <span
+                      style={{
+                        font: `700 13px/1 ${MONO}`,
+                        letterSpacing: "0.18em",
+                        textTransform: "uppercase",
+                        color: C.green,
+                      }}
+                    >
+                      FIX VERIFIED — $52
+                    </span>
+                    <span
+                      style={{
+                        font: `500 10px/1 ${MONO}`,
+                        letterSpacing: "0.1em",
+                        textTransform: "uppercase",
+                        color: C.green,
+                        background: C.greenBgSoft,
+                        border: `1px solid ${C.greenBorder}`,
+                        borderRadius: 999,
+                        padding: "3px 8px",
+                      }}
+                    >
+                      invariant holds
+                    </span>
+                  </div>
+                  <p style={{ margin: 0, font: `400 14px/1.6 ${SANS}`, color: C.ink }}>
+                    Order total{" "}
+                    <span style={{ fontFamily: MONO, fontWeight: 600, color: C.green }}>
+                      ${run2?.observed ?? "52"}
+                    </span>{" "}
+                    matches line items{" "}
+                    <span style={{ fontFamily: MONO, fontWeight: 600, color: C.green }}>
+                      ${run2?.expected ?? "52"}
+                    </span>{" "}
+                    — verified in a fresh Browserbase sandbox.
+                  </p>
+                  {run2?.replayUrl && (
+                    <a
+                      href={run2.replayUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        marginTop: 12,
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 6,
+                        borderRadius: 999,
+                        border: `1px solid ${C.greenBorder2}`,
+                        background: C.greenBgSoft,
+                        padding: "7px 13px",
+                        font: `500 11px/1 ${MONO}`,
+                        color: C.green,
+                        textDecoration: "none",
+                      }}
+                    >
+                      Watch verification replay
+                      <ExternalLinkIcon />
+                    </a>
+                  )}
+                </div>
+              </div>
+            )}
 
-          {/* Log tail */}
-          {run2 && run2.log.length > 0 && (
-            <LogTail lines={run2.log} done={TERMINAL.has(run2.status)} />
-          )}
-        </PhaseBlock>
+            {/* Error */}
+            {run2Errored && (
+              <div style={{ marginTop: 14 }}>
+                <ErrorBanner message={launchError2 ?? run2?.error ?? "agent error"} />
+              </div>
+            )}
+
+            {/* Log tail */}
+            {run2 && run2.log.length > 0 && (
+              <div style={{ marginTop: 14 }}>
+                <LogTail lines={run2.log} done={TERMINAL.has(run2.status)} />
+              </div>
+            )}
+          </div>
+        </div>
+
       </div>
     </div>
   );
@@ -607,70 +1474,6 @@ function StatusPill({
   );
 }
 
-function PhaseBlock({
-  phaseNum,
-  phaseLabel,
-  accentColor,
-  accentBg,
-  accentBorder,
-  children,
-}: {
-  phaseNum: number;
-  phaseLabel: string;
-  accentColor: string;
-  accentBg: string;
-  accentBorder: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div
-      style={{
-        ...cardShell,
-        overflow: "hidden",
-      }}
-    >
-      {/* Phase header */}
-      <div
-        style={{
-          ...panelHeader,
-          background: C.card2,
-        }}
-      >
-        <span
-          style={{
-            height: 20,
-            width: 20,
-            borderRadius: 999,
-            background: accentBg,
-            border: `1px solid ${accentBorder}`,
-            display: "inline-flex",
-            alignItems: "center",
-            justifyContent: "center",
-            font: `700 10px/1 ${MONO}`,
-            color: accentColor,
-            flexShrink: 0,
-          }}
-        >
-          {phaseNum}
-        </span>
-        <span
-          style={{
-            font: `600 11px/1 ${MONO}`,
-            letterSpacing: "0.14em",
-            textTransform: "uppercase",
-            color: accentColor,
-          }}
-        >
-          {phaseLabel}
-        </span>
-      </div>
-
-      {/* Phase content */}
-      <div style={{ padding: "16px 18px" }}>{children}</div>
-    </div>
-  );
-}
-
 function RunButton({
   isRunning,
   onClick,
@@ -696,8 +1499,8 @@ function RunButton({
         alignItems: "center",
         gap: 8,
         borderRadius: 999,
-        padding: "9px 18px",
-        font: `600 12px/1 ${MONO}`,
+        padding: "8px 16px",
+        font: `500 13px/1 ${MONO}`,
         cursor: isRunning ? "not-allowed" : "pointer",
         border: `1px solid ${colorBorder}`,
         background: colorBg,
@@ -708,11 +1511,11 @@ function RunButton({
       {isRunning ? (
         <span
           style={{
-            height: 11,
-            width: 11,
+            height: 12,
+            width: 12,
             borderRadius: 999,
-            border: `1.5px solid ${color}`,
-            borderTopColor: "transparent",
+            border: `1.5px solid ${colorBg}`,
+            borderTopColor: color,
             display: "inline-block",
             animation: "bhSpin 0.7s linear infinite",
           }}
@@ -747,8 +1550,8 @@ function VerifyButton({
         alignItems: "center",
         gap: 8,
         borderRadius: 999,
-        padding: "9px 18px",
-        font: `600 12px/1 ${MONO}`,
+        padding: "8px 16px",
+        font: `500 13px/1 ${MONO}`,
         cursor: active ? "pointer" : "not-allowed",
         border: `1px solid ${active || isRunning ? C.greenBorder : C.border2}`,
         background: active || isRunning ? C.greenBg : "transparent",
@@ -759,8 +1562,8 @@ function VerifyButton({
       {isRunning ? (
         <span
           style={{
-            height: 11,
-            width: 11,
+            height: 12,
+            width: 12,
             borderRadius: 999,
             border: `1.5px solid ${C.green}`,
             borderTopColor: "transparent",
@@ -907,201 +1710,6 @@ function InlineBadge({
   );
 }
 
-/**
- * LiveViewFrame — mirrors AutonomyBrowser chrome: traffic-light dots,
- * address pill, LIVE/WATCHING indicator, 16:9 iframe.
- */
-function LiveViewFrame({
-  src,
-  runLabel,
-  live,
-  dotColor,
-  borderColor,
-}: {
-  src: string;
-  runLabel: string;
-  live: boolean;
-  dotColor: string;
-  borderColor: string;
-}) {
-  return (
-    <div
-      style={{
-        position: "relative",
-        background: C.card,
-        border: `1px solid ${borderColor}`,
-        borderRadius: 14,
-        overflow: "hidden",
-        boxShadow: "0 16px 40px -14px rgba(40,30,20,0.18)",
-        marginBottom: 14,
-      }}
-    >
-      {/* Chrome bar */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 10,
-          padding: "10px 14px",
-          borderBottom: `1px solid ${C.border}`,
-          background: C.card2,
-        }}
-      >
-        {/* Traffic lights */}
-        <span style={{ display: "flex", gap: 5 }}>
-          <span style={{ height: 10, width: 10, borderRadius: 999, background: C.border2 }} />
-          <span style={{ height: 10, width: 10, borderRadius: 999, background: C.border2 }} />
-          <span style={{ height: 10, width: 10, borderRadius: 999, background: C.border2 }} />
-        </span>
-        {/* Address pill */}
-        <span
-          style={{
-            flex: 1,
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-            justifyContent: "center",
-            background: C.card,
-            border: `1px solid ${C.border}`,
-            borderRadius: 999,
-            padding: "4px 12px",
-            maxWidth: 340,
-            margin: "0 auto",
-            font: `400 11px/1 ${MONO}`,
-            color: C.muted,
-          }}
-        >
-          <svg viewBox="0 0 16 16" width="10" height="10" fill="none" style={{ color: C.muted }}>
-            <rect x="3" y="7" width="10" height="6.5" rx="1.4" stroke="currentColor" strokeWidth="1.2" />
-            <path d="M5.2 7V5.4a2.8 2.8 0 0 1 5.6 0V7" stroke="currentColor" strokeWidth="1.2" />
-          </svg>
-          checkout.acme.store/cart
-        </span>
-        {/* Status pill */}
-        <span
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 5,
-            font: `500 10px/1 ${MONO}`,
-            color: dotColor,
-            flexShrink: 0,
-          }}
-        >
-          <span
-            style={{
-              height: 6,
-              width: 6,
-              borderRadius: 999,
-              background: dotColor,
-              ...(live ? { animation: "bhPulse 1.8s ease-in-out infinite" } : {}),
-            }}
-          />
-          {live ? "LIVE" : "WATCHING"}
-        </span>
-      </div>
-      {/* Run label bar */}
-      <div
-        style={{
-          padding: "5px 14px",
-          borderBottom: `1px solid ${borderColor}`,
-          font: `500 10px/1 ${MONO}`,
-          letterSpacing: "0.14em",
-          textTransform: "uppercase",
-          color: dotColor,
-          background: dotColor === C.clay ? C.clayBgSoft : C.greenBgSoft,
-        }}
-      >
-        run {runLabel}
-      </div>
-      {/* 16:9 iframe */}
-      <div style={{ position: "relative", paddingBottom: "56.25%", height: 0 }}>
-        <iframe
-          src={src}
-          title={`Browserbase live view — ${runLabel}`}
-          allow="fullscreen"
-          allowFullScreen
-          style={{
-            position: "absolute",
-            inset: 0,
-            width: "100%",
-            height: "100%",
-            border: 0,
-            display: "block",
-            background: C.card,
-          }}
-        />
-      </div>
-    </div>
-  );
-}
-
-function AgentTicker({
-  status,
-  launching,
-  startedAt,
-  idleHint,
-  activeColor,
-}: {
-  status: AgentStatus | null;
-  launching: boolean;
-  startedAt?: string;
-  idleHint: string;
-  activeColor: string;
-}) {
-  if (!status && !launching) {
-    return (
-      <p
-        style={{
-          margin: 0,
-          paddingTop: 12,
-          borderTop: `1px solid ${C.border}`,
-          font: `400 12px/1.5 ${MONO}`,
-          color: C.muted,
-        }}
-      >
-        {idleHint}
-      </p>
-    );
-  }
-  const caption =
-    status === "starting"
-      ? "Agent is booting up…"
-      : status === "live"
-      ? "Agent is driving the checkout flow live."
-      : launching
-      ? "Spawning agent process…"
-      : "";
-  return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 8,
-        paddingTop: 12,
-        borderTop: `1px solid ${C.border}`,
-      }}
-    >
-      <span
-        style={{
-          height: 6,
-          width: 6,
-          borderRadius: 999,
-          background: activeColor,
-          flexShrink: 0,
-          animation: "bhPulse 1.6s ease-in-out infinite",
-        }}
-      />
-      <span style={{ font: `400 12px/1 ${MONO}`, color: activeColor }}>{caption}</span>
-      {startedAt && (
-        <span style={{ marginLeft: "auto", font: `400 10px/1 ${MONO}`, color: C.faint }}>
-          started · {new Date(startedAt).toLocaleTimeString()}
-        </span>
-      )}
-    </div>
-  );
-}
-
 function CaughtBanner({
   expected,
   observed,
@@ -1124,7 +1732,6 @@ function CaughtBanner({
         border: `1px solid ${C.clayBorder2}`,
         background: C.clayBg,
         padding: "16px 18px",
-        marginBottom: 14,
       }}
     >
       <div
@@ -1174,13 +1781,7 @@ function CaughtBanner({
         <span style={{ fontFamily: MONO, color: C.clay }}>${diff}</span>.
       </p>
       {findingId && (
-        <p
-          style={{
-            marginTop: 8,
-            font: `400 11px/1 ${MONO}`,
-            color: C.muted,
-          }}
-        >
+        <p style={{ marginTop: 8, font: `400 11px/1 ${MONO}`, color: C.muted }}>
           findingId:{" "}
           <span style={{ color: C.ink }}>{findingId}</span>
         </p>
@@ -1212,99 +1813,6 @@ function CaughtBanner({
   );
 }
 
-function VerifiedBanner({
-  expected,
-  observed,
-  replayUrl,
-}: {
-  expected?: string;
-  observed?: string;
-  replayUrl?: string;
-}) {
-  const total = observed ?? "52";
-  const line = expected ?? "52";
-  return (
-    <div
-      style={{
-        borderRadius: 12,
-        border: `1px solid ${C.greenBorder2}`,
-        background: C.greenBg,
-        padding: "16px 18px",
-        marginBottom: 14,
-      }}
-    >
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 10,
-          marginBottom: 10,
-          flexWrap: "wrap",
-        }}
-      >
-        <span
-          style={{
-            font: `700 13px/1 ${MONO}`,
-            letterSpacing: "0.18em",
-            textTransform: "uppercase",
-            color: C.green,
-          }}
-        >
-          FIX VERIFIED
-        </span>
-        <span
-          style={{
-            font: `500 10px/1 ${MONO}`,
-            letterSpacing: "0.1em",
-            textTransform: "uppercase",
-            color: C.green,
-            background: C.greenBgSoft,
-            border: `1px solid ${C.greenBorder}`,
-            borderRadius: 999,
-            padding: "3px 8px",
-          }}
-        >
-          invariant holds
-        </span>
-      </div>
-      <p style={{ margin: 0, font: `400 14px/1.6 ${SANS}`, color: C.ink }}>
-        Order total{" "}
-        <span style={{ fontFamily: MONO, fontWeight: 600, color: C.green }}>
-          ${total}
-        </span>{" "}
-        matches line items{" "}
-        <span style={{ fontFamily: MONO, fontWeight: 600, color: C.green }}>
-          ${line}
-        </span>{" "}
-        — in a fresh Browserbase sandbox.
-      </p>
-      {replayUrl && (
-        <a
-          href={replayUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          style={{
-            marginTop: 12,
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 6,
-            borderRadius: 999,
-            border: `1px solid ${C.greenBorder2}`,
-            background: C.greenBgSoft,
-            padding: "7px 13px",
-            font: `500 11px/1 ${MONO}`,
-            color: C.green,
-            textDecoration: "none",
-          }}
-        >
-          Watch verification replay
-          <ExternalLinkIcon />
-        </a>
-      )}
-    </div>
-  );
-}
-
 function ErrorBanner({ message }: { message: string }) {
   return (
     <div
@@ -1313,16 +1821,9 @@ function ErrorBanner({ message }: { message: string }) {
         border: `1px solid ${C.clayBorder}`,
         background: C.clayBgSoft,
         padding: "10px 14px",
-        marginBottom: 14,
       }}
     >
-      <p
-        style={{
-          margin: 0,
-          font: `400 12px/1.4 ${MONO}`,
-          color: C.clay,
-        }}
-      >
+      <p style={{ margin: 0, font: `400 12px/1.4 ${MONO}`, color: C.clay }}>
         {message}
       </p>
     </div>
@@ -1334,7 +1835,6 @@ function LogTail({ lines, done }: { lines: string[]; done: boolean }) {
   return (
     <div
       style={{
-        marginTop: 12,
         borderRadius: 10,
         border: `1px solid ${C.border}`,
         background: C.card2,

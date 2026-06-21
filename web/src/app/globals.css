@@ -1,21 +1,21 @@
 @import "tailwindcss";
 
-/* Bloodhound dashboard — observability-console design tokens.
-   Dark by default (this is a developer/SRE tool); the palette is built around a
-   few signal colors: emerald = healthy/verified, crimson = the caught bug,
-   amber = warning/regression-watch, violet = Sentry trace. */
+/* Bloodhound checkout — light clay-monochrome design tokens.
+   Matches the dashboard's clay palette so the checkout surface looks at home in
+   the Browserbase iframe. Signal colors: clay (#CC785C) = attention/brand/bug,
+   green (#3F7D52) = verified/healthy. Off-system hues remapped on-brand. */
 :root {
-  --background: #07090e;
-  --foreground: #e7ebf3;
-  --panel: #0d1119;
-  --panel-2: #11161f;
-  --border: #1d2430;
-  --muted: #8a94a6;
+  --background: #F0EEE6; /* cream page bg */
+  --foreground: #1A1915; /* ink — primary text */
+  --panel: #FBFAF7;      /* card surface */
+  --panel-2: #F2EFE7;    /* inset / chip bg */
+  --border: #E4DFD3;     /* hairline border */
+  --muted: #837F74;      /* secondary / label text */
 
-  --accent: #e11d48; /* bloodhound crimson */
-  --emerald: #34d399;
-  --amber: #fbbf24;
-  --violet: #a78bfa; /* sentry-ish */
+  --accent: #CC785C;     /* clay — replaces crimson; attention + brand + bug */
+  --emerald: #3F7D52;    /* green — verified / healthy */
+  --amber: #CC785C;      /* remapped on-brand: clay */
+  --violet: #837F74;     /* remapped on-brand: muted warm grey */
 }
 
 @theme inline {
