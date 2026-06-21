@@ -267,9 +267,9 @@ export function TrendChart({ trends }: { trends: TrendSeries[] }) {
             letterSpacing: "0.02em",
             color: C.faint,
           }}
-          title="Out-of-pattern detection: EWMA control chart with a robust MAD z-score, flagged beyond 3σ"
+          title="Out-of-pattern detection: EWMA-smoothed AOV scored by a robust median/MAD z-score, flagged ≥25% below the healthy baseline"
         >
-          EWMA control chart · robust z-score (MAD) · 3σ
+          EWMA · robust z-score (median/MAD) · −25% baseline gate
         </div>
       </div>
 
