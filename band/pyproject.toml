@@ -1,0 +1,34 @@
+[project]
+name = "bloodhound-band"
+version = "0.1.0"
+description = "Bloodhound's dual-oracle QA swarm collaborating via Band.ai"
+requires-python = ">=3.11"
+dependencies = [
+    "band-sdk>=1.0.0",
+    "thenvoi-client-rest>=0.0.7",  # the REST client (imported as `thenvoi_rest`)
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.6"]
+
+[project.scripts]
+bloodhound-band = "bloodhound_band.run:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["bloodhound_band*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
