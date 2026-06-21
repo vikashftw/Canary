@@ -62,6 +62,16 @@ body {
   animation: bh-pulse 1.8s ease-in-out infinite;
 }
 
+/* Spinner for the "running" state of the Run-demo button. */
+@keyframes bh-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.bh-spin {
+  animation: bh-spin 0.7s linear infinite;
+}
+
 /* Soft entrance for cards/steps. */
 @keyframes bh-rise {
   from {
