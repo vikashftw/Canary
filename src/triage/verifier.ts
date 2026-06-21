@@ -84,7 +84,7 @@ export interface RunResult {
 export type RunFn = (
   command: string,
   args: string[],
-  opts: { cwd?: string; timeoutMs: number },
+  opts: { cwd?: string; timeoutMs: number; maxBufferBytes?: number },
 ) => Promise<RunResult>;
 
 export interface CommandVerifierOptions {
@@ -102,6 +102,11 @@ export interface CommandVerifierOptions {
   timeoutMs?: number;
   /** Cap stored output length (default 16k chars); head+tail kept. */
   maxOutputChars?: number;
+  /**
+   * Cap a single captured stream in bytes (default 16 MB). Reaching it fails the
+   * run rather than reporting a truncated pass — see `classifyExitCode`.
+   */
+  maxBufferBytes?: number;
   /** Process runner — defaults to a `node:child_process` `execFile` wrapper. */
   run?: RunFn;
 }
@@ -118,6 +123,7 @@ export class CommandVerifier implements Verifier {
   private readonly cwd?: string;
   private readonly timeoutMs: number;
   private readonly maxOutputChars: number;
+  private readonly maxBufferBytes: number;
   private readonly run: RunFn;
 
   constructor(opts: CommandVerifierOptions) {
@@ -127,6 +133,7 @@ export class CommandVerifier implements Verifier {
     this.cwd = opts.cwd;
     this.timeoutMs = opts.timeoutMs ?? 120_000;
     this.maxOutputChars = opts.maxOutputChars ?? 16_000;
+    this.maxBufferBytes = opts.maxBufferBytes ?? DEFAULT_MAX_BUFFER_BYTES;
     this.run = opts.run ?? defaultRunFn;
   }
 
@@ -136,11 +143,15 @@ export class CommandVerifier implements Verifier {
       result = await this.run(this.command, this.argsFor(ctx), {
         cwd: this.cwd,
         timeoutMs: this.timeoutMs,
+        maxBufferBytes: this.maxBufferBytes,
       });
     } catch (err) {
       // An injected RunFn rejected (the default one never does) — report, don't throw.
       return { passed: false, output: truncateOutput(`verifier run error: ${errMessage(err)}`, this.maxOutputChars) };
     }
+    // stdout then stderr as two blocks; with execFile their relative chronology
+    // isn't preserved — fine for a pass/fail verdict (the code is the verdict; the
+    // captured text is diagnostic).
     const combined = [result.stdout, result.stderr].filter((s) => s.length > 0).join("\n");
     return { passed: result.code === 0, output: truncateOutput(combined, this.maxOutputChars) };
   }
@@ -153,26 +164,53 @@ export class CommandVerifier implements Verifier {
  * spawn failure as a string code (e.g. `ENOENT`); a timeout via SIGTERM with a
  * null code — only a numeric 0 is a pass, everything else is a fail.
  */
+/** Default cap (16 MB) on a single captured stream before a run is failed as truncated. */
+export const DEFAULT_MAX_BUFFER_BYTES = 16 * 1024 * 1024;
+
+/**
+ * Map an `execFile` callback result to an exit code, or `null` = fail. Pure +
+ * exported so the verdict logic is unit-tested in isolation. The exit code is the
+ * verdict:
+ *  - clean callback (no error)             → 0 (pass)…
+ *  - …UNLESS a stream already reached `maxBuffer` → null (fail): output was capped,
+ *    so we won't trust a pass we couldn't fully observe (defends the maxBuffer race
+ *    even if Node surfaces no error). Sub-cap truncation from a child's own early
+ *    exit stays a pass — exit 0 is still the verdict.
+ *  - genuine non-zero exit (numeric `code`) → that code (fail)
+ *  - spawn failure / kill / timeout (non-numeric `code`) → null (fail)
+ */
+export function classifyExitCode(
+  error: unknown,
+  stdout: string,
+  stderr: string,
+  maxBuffer: number,
+): number | null {
+  if (error != null) {
+    const code = (error as { code?: unknown }).code;
+    return typeof code === "number" ? code : null;
+  }
+  if (Buffer.byteLength(stdout) >= maxBuffer || Buffer.byteLength(stderr) >= maxBuffer) {
+    return null;
+  }
+  return 0;
+}
+
 export const defaultRunFn: RunFn = async (command, args, opts) => {
-  // Lazy import: this is the only `node:` core dependency in the triage barrel,
-  // which `web/` consumes as `@engine`. Deferring it keeps the barrel importable
-  // in a browser/edge bundle — the node module loads only when a CommandVerifier
-  // actually runs (always server-side).
+  // Lazy import: keep verifier.ts free of any EAGER `node:` import so importing the
+  // triage barrel doesn't force `node:child_process` to load — it loads only when a
+  // CommandVerifier actually runs (always server-side). (The aggregate barrel does
+  // already pull `node:crypto` eagerly via cache→contracts/signature, so `web/`
+  // consumes the granular `@engine/contracts` / `@engine/cache` subpaths, not this
+  // barrel; this lazy import keeps verifier.ts from adding to that node footprint.)
+  const maxBuffer = opts.maxBufferBytes ?? DEFAULT_MAX_BUFFER_BYTES;
   const { execFile } = await import("node:child_process");
   return new Promise<RunResult>((resolve) => {
     try {
-      execFile(
-        command,
-        args,
-        { cwd: opts.cwd, timeout: opts.timeoutMs, maxBuffer: 16 * 1024 * 1024 },
-        (error, stdout, stderr) => {
-          let code: number | null;
-          if (error == null) code = 0;
-          else if (typeof (error as { code?: unknown }).code === "number") code = (error as { code: number }).code;
-          else code = null; // spawn failure (string code) or kill/timeout (no code) → fail
-          resolve({ code, stdout: String(stdout ?? ""), stderr: String(stderr ?? "") });
-        },
-      );
+      execFile(command, args, { cwd: opts.cwd, timeout: opts.timeoutMs, maxBuffer }, (error, stdout, stderr) => {
+        const out = String(stdout ?? "");
+        const err = String(stderr ?? "");
+        resolve({ code: classifyExitCode(error, out, err, maxBuffer), stdout: out, stderr: err });
+      });
     } catch (err) {
       // execFile can throw synchronously on a malformed invocation — still resolve a fail.
       resolve({ code: null, stdout: "", stderr: `spawn error: ${errMessage(err)}` });

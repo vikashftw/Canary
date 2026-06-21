@@ -16,6 +16,7 @@ import {
   type RunFn,
   SeerHandoffStrategy,
 } from "../src/triage/index";
+import { classifyExitCode } from "../src/triage/verifier";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..");
@@ -51,6 +52,13 @@ const JUDGE_CONFIRM = JSON.stringify({
   confidence: 0.95,
   rootCause: "qty not multiplied into the line total",
   reasoning: "trace shows total_quantity=2 @ unit 10 but subtotal=10",
+});
+// Search-appropriate confirmation for the non-cached `search` finding.
+const JUDGE_CONFIRM_SEARCH = JSON.stringify({
+  confirmed: true,
+  confidence: 0.9,
+  rootCause: "search query is dropped before the filter predicate runs",
+  reasoning: "trace shows q='' reaching the query layer though the user typed 'foo'",
 });
 const LIVE_DIFF = `--- a/web/src/app/checkout/total.ts
 +++ b/web/src/app/checkout/total.ts
@@ -181,7 +189,11 @@ describe("CommandVerifier (injected RunFn — deterministic)", () => {
   });
 
   it("builds args from the context and passes through cwd + timeout", async () => {
-    let seen: { command: string; args: string[]; opts: { cwd?: string; timeoutMs: number } } | null = null;
+    let seen: {
+      command: string;
+      args: string[];
+      opts: { cwd?: string; timeoutMs: number; maxBufferBytes?: number };
+    } | null = null;
     const capture: RunFn = async (command, args, opts) => {
       seen = { command, args, opts };
       return { code: 0, stdout: "", stderr: "" };
@@ -191,6 +203,7 @@ describe("CommandVerifier (injected RunFn — deterministic)", () => {
       args: (c) => ["test", c.regressionTest.path],
       cwd: "/tmp/work",
       timeoutMs: 4242,
+      maxBufferBytes: 7777,
       run: capture,
     });
     await v.verify(sampleCtx);
@@ -198,6 +211,7 @@ describe("CommandVerifier (injected RunFn — deterministic)", () => {
     expect(seen!.args).toEqual(["test", "tests/regression/checkout_x.spec.ts"]);
     expect(seen!.opts.cwd).toBe("/tmp/work");
     expect(seen!.opts.timeoutMs).toBe(4242);
+    expect(seen!.opts.maxBufferBytes).toBe(7777);
   });
 
   it("reports a fail (never throws) when the runner itself rejects", async () => {
@@ -250,6 +264,43 @@ describe("CommandVerifier + defaultRunFn (REAL child process)", () => {
     });
     expect((await v.verify(sampleCtx)).passed).toBe(false);
   });
+
+  it("fails an over-maxBuffer run rather than reporting a truncated pass", async () => {
+    // Child writes 200 KB then exits 0, but the cap is 1 KB → the run must NOT be a
+    // truncated pass (this is the one place a naive `error == null → pass` lies).
+    const script = "process.stdout.write('X'.repeat(200000)); setTimeout(() => process.exit(0), 100)";
+    const r = await defaultRunFn(process.execPath, ["-e", script], { timeoutMs: 5000, maxBufferBytes: 1000 });
+    expect(r.code).not.toBe(0);
+
+    const v = new CommandVerifier({ command: process.execPath, args: ["-e", script], maxBufferBytes: 1000 });
+    expect((await v.verify(sampleCtx)).passed).toBe(false);
+  });
+});
+
+describe("classifyExitCode (verdict semantics)", () => {
+  it("clean exit with sub-cap output is a pass (0)", () => {
+    expect(classifyExitCode(null, "ok", "", 1000)).toBe(0);
+  });
+
+  it("a genuine non-zero exit keeps its numeric code", () => {
+    expect(classifyExitCode({ code: 3 }, "", "", 1000)).toBe(3);
+  });
+
+  it("a spawn failure (string code) and a kill/timeout (null code) are fails", () => {
+    expect(classifyExitCode({ code: "ENOENT" }, "", "", 1000)).toBeNull();
+    expect(classifyExitCode({ killed: true, signal: "SIGTERM", code: null }, "", "", 1000)).toBeNull();
+  });
+
+  it("exit-0 whose output reached the buffer cap is a fail, not a truncated pass", () => {
+    expect(classifyExitCode(null, "X".repeat(1000), "", 1000)).toBeNull();
+    expect(classifyExitCode(null, "", "Y".repeat(2000), 1000)).toBeNull();
+  });
+
+  it("exit-0 with sub-cap output stays a pass even if the child truncated its own logs", () => {
+    // The reviewer's repro: 64 KB captured under a 1 MB cap, exit 0 → still a pass
+    // (the exit code is the verdict; sub-cap early-exit truncation doesn't change it).
+    expect(classifyExitCode(null, "X".repeat(64 * 1024), "", 1024 * 1024)).toBe(0);
+  });
 });
 
 /* =========================== seer-handoff =============================== */
@@ -301,15 +352,29 @@ describe("engine — seer-handoff status mapping", () => {
   });
 
   it("non-cached finding + live judge + seer strategy → LLM-authored regression test attached", async () => {
-    const llm = routedLLM({ judge: () => JUDGE_CONFIRM, regression: () => "```ts\n" + LIVE_SPEC + "```" });
+    const llm = routedLLM({ judge: () => JUDGE_CONFIRM_SEARCH, regression: () => "```ts\n" + LIVE_SPEC + "```" });
     const r = await triage(nonSeedFinding, baseDeps({ llm, fixStrategies: [new SeerHandoffStrategy()] }));
     if (r.kind !== "resolved") throw new Error("expected resolved");
     expect(r.appliedStrategy).toBe("seer-handoff");
     expect(r.resolution.status).toBe("needs-human");
     expect(r.resolution.regressionTestPath).toMatch(/^tests\/regression\/search_[0-9a-f]{8}\.spec\.ts$/);
     expect(r.regressionTest?.content).toContain("@playwright/test");
-    expect(r.resolution.rootCause).toContain("qty not multiplied"); // original root cause preserved
+    expect(r.resolution.rootCause).toContain("search query is dropped"); // original root cause preserved
     expect(r.resolution.rootCause).toContain("Seer hand-off");
+  });
+
+  it("seer-handoff with no producible regression test → still needs-human, note kept, empty path", async () => {
+    // Judge confirms, but the regression author returns prose → no test; the non-cached
+    // finding has no cached test either → regressionTest is null. The note must survive.
+    const llm = routedLLM({ judge: () => JUDGE_CONFIRM_SEARCH, regression: () => "sorry, I can't author that test" });
+    const r = await triage(nonSeedFinding, baseDeps({ llm, fixStrategies: [new SeerHandoffStrategy()] }));
+    if (r.kind !== "resolved") throw new Error("expected resolved");
+    expect(r.appliedStrategy).toBe("seer-handoff");
+    expect(r.resolution.status).toBe("needs-human");
+    expect(r.resolution.regressionTestPath).toBe("");
+    expect(r.regressionTest).toBeNull();
+    expect(r.resolution.rootCause).toContain("Seer hand-off");
+    expect(isResolution(r.resolution)).toBe(true);
   });
 });
 
