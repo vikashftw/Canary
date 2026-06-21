@@ -14,10 +14,11 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { basename, dirname, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { isFinding, InMemorySeenStore, type Finding } from "./contracts/index";
+import { isFinding, type Finding } from "./contracts/index";
 import { createTraceClient } from "./sentry/index";
 import { createLLMClient } from "./triage/llm";
 import { triage, type TriageDeps } from "./triage/engine";
+import { createSeenStore } from "./memory/seen-store";
 
 const USAGE = `bloodhound-triage — run triage on a Finding
 
@@ -107,7 +108,7 @@ export async function runTriageCli(argv: string[], opts: CliOptions = {}): Promi
     return { code: 1, stdout: "", stderr: "input is not a valid Finding (see contracts)" };
   }
 
-  const deps = opts.deps ?? buildDeps(opts.env ?? process.env);
+  const deps = opts.deps ?? (await buildDeps(opts.env ?? process.env));
   const result = await triage(parsed as Finding, deps);
 
   if (result.kind === "duplicate") {
@@ -147,11 +148,13 @@ export async function runTriageCli(argv: string[], opts: CliOptions = {}): Promi
   return { code: 0, stdout: JSON.stringify(result.resolution, null, 2) + "\n", stderr: "" };
 }
 
-function buildDeps(env: NodeJS.ProcessEnv): TriageDeps {
+async function buildDeps(env: NodeJS.ProcessEnv): Promise<TriageDeps> {
   return {
     traceClient: createTraceClient({ env }),
     llm: createLLMClient({ env }),
-    seen: new InMemorySeenStore(),
+    // Live cross-run dedup when REDIS_URL is reachable (Prajit's memory layer),
+    // else the in-memory fallback — offline/CI/demo-spine behaviour is unchanged.
+    seen: await createSeenStore({ env }),
   };
 }
 

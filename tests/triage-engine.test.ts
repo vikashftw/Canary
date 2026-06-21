@@ -197,6 +197,17 @@ describe("triage CLI (runTriageCli)", () => {
     expect(res.status).toBe("fixed");
   });
 
+  it("builds real deps from env (offline) — exercises the createSeenStore wiring (BUG-3)", async () => {
+    // No injected deps → runs the real async buildDeps()/createSeenStore() path.
+    // env:{} forces offline: no REDIS_URL → in-memory dedup; no keys → fake trace / null
+    // llm → the cached canonical fix still resolves it. Hermetic regardless of host env.
+    const out = await runTriageCli(["fixtures/sample-finding.json"], { env: {}, cwd: repoRoot });
+    expect(out.code).toBe(0);
+    const res = JSON.parse(out.stdout);
+    expect(isResolution(res)).toBe(true);
+    expect(res.status).toBe("fixed");
+  });
+
   it("prints a duplicate marker on the second run with a shared store", async () => {
     const seen = new InMemorySeenStore();
     const deps = cliDeps(seen);
