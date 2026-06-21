@@ -99,7 +99,12 @@ function stepStyles(status: StepStatus): {
     height: 32,
     width: 32,
     borderRadius: 999,
-    border: "1px solid",
+    // Non-shorthand border so per-status `borderStyle` (e.g. skipped → "dashed")
+    // is always present and never "removed across rerenders" alongside a `border`
+    // shorthand (that mix triggers React's styling-bug console warning).
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: C.border,
     zIndex: 1,
   };
   let extra: React.CSSProperties;
