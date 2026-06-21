@@ -15,5 +15,5 @@
     "types": ["node"],
     "noEmit": true
   },
-  "include": ["run.ts", "browser.ts", "sentry-breadcrumbs.ts"]
+  "include": ["run.ts", "browser.ts", "sentry-breadcrumbs.ts", "verify.ts"]
 }
