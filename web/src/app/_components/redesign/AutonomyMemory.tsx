@@ -5,8 +5,8 @@
 // logical bug the agent has ever seen: signature, status (open/resolved/
 // regressed), timesSeen, lastSeen, and the known fix.
 //
-// Emphasizes "persistent long-horizon memory in Redis" — this is what lets the
-// agent skip work it has already done.
+// Emphasizes Redis as the company's durable bug knowledge base — what lets the
+// agent classify a finding as novel or a known recurrence and reuse prior fixes.
 //
 // FIXES the broken "Open in Sentry" link: it uses state.sentry.issueUrl ||
 // state.sentry.traceUrl (real). If neither is present it renders NO link at all
@@ -63,6 +63,8 @@ function relTime(iso?: string): string {
 
 function MemoryRow({ rec }: { rec: MemoryRecord }) {
   const tok = STATUS_TOKENS[rec.status] ?? STATUS_TOKENS.open;
+  const recurring = rec.novelty === "recurring" || (rec.timesSeen ?? 1) > 1;
+  const recurrence = rec.recurrenceCount ?? Math.max(0, (rec.timesSeen ?? 1) - 1);
   return (
     <div
       style={{
@@ -136,13 +138,13 @@ function MemoryRow({ rec }: { rec: MemoryRecord }) {
         {rec.knownFix ? rec.knownFix : "no fix yet"}
       </div>
 
-      {/* timesSeen · lastSeen */}
+      {/* novelty · recurrence · lastSeen */}
       <div style={{ justifySelf: "end", textAlign: "right", whiteSpace: "nowrap" }}>
-        <div style={{ font: `600 11px/1 ${MONO}`, color: C.ink }}>
-          {rec.timesSeen ?? 0}× seen
+        <div style={{ font: `600 11px/1 ${MONO}`, color: recurring ? C.green : C.ink }}>
+          {recurring ? `recurring ×${recurrence}` : "novel"}
         </div>
         <div style={{ marginTop: 3, font: `400 10px/1 ${MONO}`, color: C.faint }}>
-          {relTime(rec.lastSeen)}
+          {rec.timesSeen ?? 1}× seen · {relTime(rec.lastSeen)}
         </div>
       </div>
     </div>
@@ -183,7 +185,7 @@ export function AutonomyMemory({
             color: C.muted,
           }}
         >
-          Long-horizon memory · persisted in Redis
+          Company bug knowledge base · Redis-backed
         </span>
 
         {/* persistent-memory chip */}
@@ -242,8 +244,8 @@ export function AutonomyMemory({
               padding: "0 18px",
             }}
           >
-            No bugs remembered yet. Every finding the agent confirms is fingerprinted and
-            persisted here — so the next time it appears, the agent already knows the fix.
+            No confirmed bugs yet. Bloodhound fingerprints each finding and stores root
+            cause, fix, Sentry context, and recurrence history here.
           </div>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -263,7 +265,7 @@ export function AutonomyMemory({
               <span>signature</span>
               <span>status</span>
               <span>known fix</span>
-              <span style={{ justifySelf: "end" }}>history</span>
+              <span style={{ justifySelf: "end" }}>novelty</span>
             </div>
             {list.map((rec, i) => (
               <MemoryRow key={rec.signature || i} rec={rec} />
@@ -281,9 +283,9 @@ export function AutonomyMemory({
             color: C.muted,
           }}
         >
-          Redis is the agent&rsquo;s persistent long-horizon memory — not a cache. Across runs and
-          restarts it remembers every signature it has seen, its status, and the fix that resolved
-          it, so it never re-investigates a bug it already understands.
+          Redis is Bloodhound&rsquo;s long-horizon institutional memory — not a cache. It lets the
+          agent classify a finding as novel or recurring, attach prior root-cause and fix context,
+          and escalate only when new evidence differs.
         </p>
       </div>
     </div>

@@ -6,10 +6,10 @@
 // Two narrative beats are called out explicitly:
 //   • normal run — steps before the current phase are "done" (green check),
 //     the current one is "active"/"alert" (clay pulse), the rest "pending".
-//   • recall → skipped — when phase === "skipped", the spine collapses to the
-//     "no redundant loop" story: recall lights up, the heavy investigate→fix→
-//     test middle is visibly SKIPPED, and resolved lands green. This is the
-//     long-horizon-memory payoff made visible.
+//   • known recurrence — when phase === "skipped" (internal name), the spine tells
+//     the knowledge-base story: recall lights up, the agent matches the signature in
+//     its Redis-backed knowledge base, reuses the prior root cause/fix (the heavy
+//     investigate→fix→test middle isn't re-run), and resolved lands green.
 
 import { C, SANS, MONO } from "./theme";
 import {
@@ -28,7 +28,7 @@ const PHASE_CAPTION: Record<AgentPhase, string> = {
   fixing: "Minimal diff emitted",
   testing: "Regression test runs",
   resolved: "Verified + learned",
-  skipped: "Already known",
+  skipped: "Known recurrence",
 };
 
 type StepStatus = "done" | "active" | "alert" | "pending" | "skipped";
@@ -243,7 +243,7 @@ export function AutonomySpine({ phase }: { phase: AgentPhase }) {
               color: C.green,
             }}
           >
-            recall → skipped · no redundant loop
+            knowledge-base hit · known recurrence
           </span>
         )}
       </div>
@@ -274,11 +274,11 @@ export function AutonomySpine({ phase }: { phase: AgentPhase }) {
             color: C.muted,
           }}
         >
-          The agent recognized this signature from{" "}
-          <span style={{ color: C.green, fontWeight: 600 }}>persistent Redis memory</span> — it had already
-          investigated, fixed, and verified this exact bug. It{" "}
-          <span style={{ color: C.ink, fontWeight: 600 }}>skipped the entire investigate → fix → test loop</span>{" "}
-          and applied the known resolution directly. Long-horizon memory means it never re-does work it has done before.
+          The agent matched this signature in its{" "}
+          <span style={{ color: C.green, fontWeight: 600 }}>Redis-backed bug knowledge base</span> — it had already
+          root-caused, fixed, and verified this exact regression. It{" "}
+          <span style={{ color: C.ink, fontWeight: 600 }}>classified it as a known recurrence</span>{" "}
+          and reused the prior root cause and fix, updating the recurrence count — escalating only if new evidence differed.
         </div>
       )}
     </div>

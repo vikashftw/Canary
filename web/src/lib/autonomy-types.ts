@@ -15,7 +15,7 @@ export type AgentPhase =
   | "fixing" // engine emitted a minimal fix
   | "testing" // regression test auto-running
   | "resolved" // fix verified, Sentry issue resolved, learned to memory
-  | "skipped"; // recalled from memory as already-resolved → no redundant loop
+  | "skipped"; // internal name kept for the state machine; judge-facing label is "Known recurrence" (a knowledge-base hit)
 
 export type Tone = "muted" | "ink" | "clay" | "green";
 
@@ -49,7 +49,7 @@ export interface AgentActivity {
 
 /** One row of the agent's long-horizon history (persisted in Redis). */
 export interface MemoryRecord {
-  signature: string; // sig_… dedup key
+  signature: string; // sig_… fingerprint (the knowledge-base key)
   label: string; // human label of the bug
   observed: string;
   status: "open" | "resolved" | "regressed";
@@ -57,6 +57,14 @@ export interface MemoryRecord {
   firstSeen: string; // ISO
   lastSeen: string; // ISO
   knownFix?: string; // short description / path
+  /** Novelty classification on the most recent sighting. */
+  novelty?: "new" | "recurring";
+  /** Times this signature RECURRED after first resolution (timesSeen − 1). */
+  recurrenceCount?: number;
+  /** Which durable store served the knowledge-base match. */
+  knowledgeSource?: "redis" | "memory";
+  /** The signature matched in the knowledge base (set when recurring). */
+  matchedSignature?: string;
 }
 
 export interface CurrentFinding {
@@ -136,7 +144,7 @@ export const PHASE_LABEL: Record<AgentPhase, string> = {
   fixing: "Fixing",
   testing: "Testing",
   resolved: "Resolved",
-  skipped: "Skipped — already known",
+  skipped: "Known recurrence",
 };
 
 export const PHASE_ORDER: AgentPhase[] = [

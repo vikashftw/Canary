@@ -1,7 +1,8 @@
 // autonomy-runner.ts — the BRAIN. A single long-horizon autonomous agent that
 // MONITORS analytics trends and, when one falls out of pattern, autonomously
-// investigates → root-causes → fixes → tests → REMEMBERS, and crucially SKIPS a
-// signature it has already seen+resolved (no redundant loops). It AUTO-RUNS: the
+// investigates → root-causes → fixes → tests → REMEMBERS to a durable company bug
+// knowledge base, and classifies a recurring signature as a KNOWN RECURRENCE —
+// reusing the prior root cause/fix instead of re-investigating. It AUTO-RUNS: the
 // status route starts the loop on first poll; no human click.
 //
 // ┌──────────────────────────────────────────────────────────────────────────┐
@@ -297,18 +298,18 @@ function phaseAnomaly(): void {
   BH.state.trends = advanceTrends(BH.state.trends, BH.state.tick, BH.control.buggy);
   pushActivity(
     "recall",
-    "Querying long-horizon memory for this signature",
-    "Have I already root-caused & resolved this exact regression?",
+    "Checking the company bug knowledge base",
+    "Is this signature novel, or a known recurrence I've already root-caused?",
     "ink",
   );
   setPhase("recall");
 }
 
-// --- recall: REAL Redis/seen-store + in-state memory dedup -----------------
-// THE "doesn't enter unnecessary loops" beat. We compute the bug's signature from
-// the REAL scenario Finding, then ask the long-horizon store whether we've worked
-// it before. If yes → SKIP (no engine, no redundant investigation). If no →
-// proceed to investigate. Real against Redis when REDIS_URL is set; else in-memory.
+// --- recall: REAL Redis/seen-store + in-state knowledge-base lookup ---------
+// THE knowledge-base beat. We compute the bug's signature from the REAL scenario
+// Finding, then ask the company knowledge base whether we've root-caused it before.
+// If yes → classify as a KNOWN RECURRENCE and reuse the prior root cause/fix. If no
+// → investigate from scratch. Real against Redis when REDIS_URL is set; else in-memory.
 async function phaseRecall(): Promise<void> {
   BH.control.inFlight = true;
   BH.state.trends = advanceTrends(BH.state.trends, BH.state.tick, BH.control.buggy);
@@ -322,14 +323,16 @@ async function phaseRecall(): Promise<void> {
     // Reflect the durable seen-store backing on the state (real Redis vs in-memory).
     BH.state.liveness = { ...(BH.state.liveness ?? defaultLiveness()), seen: recall.seenBacking };
     if (recall.known) {
-      // Already seen + resolved → SKIP. Bump the matching MemoryRecord and return
-      // to monitoring WITHOUT running the engine.
-      bumpMemorySeen(sig);
+      // Known recurrence: this signature is already in the company knowledge base
+      // with a resolved root cause/fix. Classify it as recurring, attach the prior
+      // knowledge, and bump the recurrence count — reuse prior work instead of
+      // re-running the engine (escalate only if new evidence differs).
+      const rec = classifyRecurrence(sig, recall.seenBacking);
       setPhase("skipped");
       pushActivity(
         "skipped",
-        `Recognized ${shortSig(sig)} — already root-caused & resolved`,
-        `Skipping; no redundant investigation. (long-horizon dedup hit, ${recall.seenBacking})`,
+        "Knowledge-base hit — known recurrence",
+        `Matched prior root cause/fix for ${shortSig(sig)} in ${recall.seenBacking}; recurrence count → ${rec?.recurrenceCount ?? 1}.`,
         "green",
       );
       // Recovery already in place from the prior fix; keep trends recovered and
@@ -339,13 +342,13 @@ async function phaseRecall(): Promise<void> {
       return;
     }
 
-    // Novel signature → investigate.
+    // Novel signature → no matching company knowledge yet → investigate from scratch.
     pushActivity(
       "recall",
-      `No prior record for ${shortSig(sig)}`,
+      "Novel issue — no matching company knowledge yet",
       recall.seenInStore
-        ? `Seen in ${recall.seenBacking} but not yet resolved by me — investigating.`
-        : "Unseen regression — entering investigation.",
+        ? `Signature present in ${recall.seenBacking} but not yet resolved by me — investigating and preparing a knowledge-base entry.`
+        : "Investigating from scratch and preparing a new knowledge-base entry.",
       "ink",
     );
     setPhase("investigating");
@@ -514,8 +517,8 @@ async function phaseResolved(): Promise<void> {
 
     pushActivity(
       "resolved",
-      "Fix verified. Sentry issue resolved. Learned to memory.",
-      `${shortSig(sig)} recorded — future recurrences will be skipped`,
+      "Fix verified · Sentry issue resolved · written to knowledge base",
+      `${shortSig(sig)} added to the company bug knowledge base — future recurrences are classified instantly from this root cause/fix`,
       "green",
     );
     setPhase("monitoring");
@@ -745,9 +748,9 @@ async function computeSignature(finding: Finding): Promise<string> {
   }
 }
 
-/** Recall outcome: whether to SKIP, and how the durable store corroborated it. */
+/** Recall outcome: whether the signature is a known recurrence, and how the store corroborated it. */
 interface RecallOutcome {
-  /** True ⇒ already resolved → SKIP (no redundant investigation). */
+  /** True ⇒ already root-caused & resolved → classify as known recurrence (reuse prior fix). */
   known: boolean;
   /** "redis" | "memory" — which seen-store served the durable lookup. */
   seenBacking: "redis" | "memory";
@@ -936,17 +939,31 @@ function upsertMemory(rec: {
     timesSeen: 1,
     firstSeen: now,
     lastSeen: now,
+    novelty: "new",
+    recurrenceCount: 0,
+    ...(BH.state.liveness?.seen ? { knowledgeSource: BH.state.liveness.seen } : {}),
     ...(rec.knownFix ? { knownFix: rec.knownFix } : {}),
   });
 }
 
-/** Bump timesSeen + lastSeen on a recalled (already-known) signature. */
-function bumpMemorySeen(sig: string): void {
+/**
+ * Classify a recalled signature as a KNOWN RECURRENCE: bump timesSeen/lastSeen and
+ * stamp the knowledge-base fields (novelty, recurrenceCount, source, matched sig)
+ * the dashboard reads to show recurrence — not a "skip". Returns the updated record.
+ */
+function classifyRecurrence(
+  sig: string,
+  source: "redis" | "memory",
+): MemoryRecord | undefined {
   const rec = BH.state.memory.find((m) => m.signature === sig);
-  if (rec) {
-    rec.timesSeen += 1;
-    rec.lastSeen = new Date().toISOString();
-  }
+  if (!rec) return undefined;
+  rec.timesSeen += 1;
+  rec.lastSeen = new Date().toISOString();
+  rec.novelty = "recurring";
+  rec.recurrenceCount = Math.max(0, rec.timesSeen - 1);
+  rec.knowledgeSource = source;
+  rec.matchedSignature = sig;
+  return rec;
 }
 
 /** A neutral Liveness to seed/merge before the engine fills in the real values. */
