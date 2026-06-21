@@ -1,0 +1,27 @@
+{
+  "name": "bloodhound-checkout",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Bloodhound — tiny checkout app with a server-computed silent total bug, Sentry-instrumented, exposing the Sentry trace id for downstream correlation.",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "explore": "tsx src/explorer/run.ts",
+    "test": "tsx src/test/smoke.ts",
+    "verify:sentry": "tsx src/verify-sentry.ts"
+  },
+  "dependencies": {
+    "@sentry/browser": "^10.59.0",
+    "@sentry/node": "^10.59.0",
+    "dotenv": "^17.2.3",
+    "express": "^5.2.1",
+    "playwright": "^1.61.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^24.0.0",
+    "tsx": "^4.22.4",
+    "typescript": "^5.6.0"
+  }
+}

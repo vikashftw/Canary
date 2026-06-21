@@ -1,0 +1,8 @@
+node_modules/
+.env
+
+# Downstream slices write run output here; keep the dir, ignore the contents.
+artifacts/*
+!artifacts/.gitkeep
+findings/*
+!findings/.gitkeep
