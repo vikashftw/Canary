@@ -38,9 +38,12 @@ async function main(): Promise<void> {
 
   const browser = await getBrowser();
   try {
-    // connectOverCDP exposes the remote browser's existing context; reuse it.
+    // IMPORTANT for Browserbase: drive the session's EXISTING context+page. A
+    // connectOverCDP session records its original page; `newContext()`/`newPage()`
+    // open a fresh tab the replay never films (looks blank) even though the
+    // automation works. Reuse pages()[0] so the recording shows the interaction.
     const context = browser.contexts()[0] ?? (await browser.newContext());
-    const page = await context.newPage();
+    const page = context.pages()[0] ?? (await context.newPage());
     await page.goto(`${base}/checkout`, { waitUntil: "domcontentloaded" });
 
     // Gate on hydration: the order summary flips from "loading cart…" to "cart
@@ -60,6 +63,13 @@ async function main(): Promise<void> {
     const lineTotals = await page.getByTestId("line-total").allTextContents();
     const sumOfLines = lineTotals.reduce((acc, s) => acc + money(s), 0);
     const cartTotal = money(await page.getByTestId("cart-total").textContent());
+
+    // Optional evidence: capture what the cloud browser actually rendered.
+    const shot = process.env.BLOODHOUND_VERIFY_SHOT;
+    if (shot) {
+      await page.screenshot({ path: shot, fullPage: true });
+      console.log(`[verify] screenshot -> ${shot}`);
+    }
 
     // Invariant: the rolled-up total must equal the sum of the per-line totals,
     // and there must actually be lines (so a blank page isn't a false pass).
