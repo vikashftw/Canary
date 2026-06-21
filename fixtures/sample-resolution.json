@@ -1,8 +1,8 @@
 {
   "findingId": "find_2f1c9a7e-seed-checkout-total",
   "confirmed": true,
-  "rootCause": "Line total ignores quantity: subtotal sums unit price once per line instead of price * qty (reference-app/cart.ts).",
-  "fixDiff": "--- a/reference-app/cart.ts\n+++ b/reference-app/cart.ts\n@@\n-    subtotal += item.price;\n+    subtotal += item.price * item.qty;\n",
+  "rootCause": "Order total ignores quantity: computeTotal sums each line's unitPrice once instead of the full line cost (lineTotal = unitPrice * qty) in web/src/app/api/checkout/_cart.ts.",
+  "fixDiff": "--- a/web/src/app/api/checkout/_cart.ts\n+++ b/web/src/app/api/checkout/_cart.ts\n@@\n-    total += line.unitPrice;\n+    total += line.lineTotal;\n",
   "regressionTestPath": "tests/regression/checkout_total.spec.ts",
   "verified": true,
   "status": "fixed"

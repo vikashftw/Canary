@@ -41,18 +41,27 @@ export const SEEDED_SIGNATURE = signature(SEED_DETECTION as Finding);
 
 const CHECKOUT_TOTAL_FIX: CachedEntry = {
   rootCause:
-    "Line total ignores quantity: computeSubtotal sums the unit price once per line " +
-    "instead of price * qty (reference-app/cart.ts).",
-  // NB: bare `@@` (no line offsets) — kept identical to the shipped fixture and
-  // robust to source drift. The engine's on-disk applier (PR #6) must match by
-  // line content (not `git apply`, which needs real `@@ -n,m +n,m @@` offsets).
+    "Order total ignores quantity: computeTotal sums each line's unitPrice once " +
+    "instead of the full line cost (lineTotal = unitPrice * qty) in " +
+    "web/src/app/api/checkout/_cart.ts.",
+  // BUG-1 (2026-06-21): this diff targets the REAL merged checkout app
+  // (`web/src/app/api/checkout/_cart.ts`), so the demo shows a fix against the file
+  // the audience actually sees. tests/cache-canonical verifies the removed line
+  // exists in that real file (the "fixes real code" guard). NB: bare `@@` (no line
+  // offsets) — robust to source drift; the engine's on-disk applier matches by line
+  // CONTENT, not `git apply` (which needs real offsets).
   fixDiff:
-    "--- a/reference-app/cart.ts\n" +
-    "+++ b/reference-app/cart.ts\n" +
+    "--- a/web/src/app/api/checkout/_cart.ts\n" +
+    "+++ b/web/src/app/api/checkout/_cart.ts\n" +
     "@@\n" +
-    "-    subtotal += item.price;\n" +
-    "+    subtotal += item.price * item.qty;\n",
+    "-    total += line.unitPrice;\n" +
+    "+    total += line.lineTotal;\n",
   regressionTestPath: "tests/regression/checkout_total.spec.ts",
+  // ⚠️ BUG-1 fast-follow (team): the diff + rootCause above now target the real web
+  // app, but this Playwright test still drives the placeholder /checkout UI
+  // ("add item a", 2×$10). It needs Shashank's real /checkout selectors + the live
+  // catalog ($26/$29/$5) to run. Left as-is per the "retarget the diff now, align
+  // the test later" call — tracked in team-brain BLOCKERS.
   regressionTestContent: `import { test, expect } from "@playwright/test";
 
 // Regression test for the seeded checkout-total bug.

@@ -109,7 +109,7 @@ describe("triage engine", () => {
     if (r.kind !== "resolved") throw new Error("expected resolved");
     expect(r.appliedStrategy).toBe("cached-canonical");
     expect(r.resolution.status).toBe("fixed");
-    expect(r.resolution.fixDiff).toContain("item.price * item.qty");
+    expect(r.resolution.fixDiff).toContain("line.lineTotal");
     expect(r.resolution.regressionTestPath).toBe("tests/regression/checkout_total.spec.ts");
   });
 

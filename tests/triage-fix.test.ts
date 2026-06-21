@@ -27,11 +27,11 @@ const finding: Finding = {
   severityHint: "high",
 };
 
-const CANONICAL_DIFF = `--- a/reference-app/cart.ts
-+++ b/reference-app/cart.ts
+const CANONICAL_DIFF = `--- a/web/src/app/api/checkout/_cart.ts
++++ b/web/src/app/api/checkout/_cart.ts
 @@
--    subtotal += item.price;
-+    subtotal += item.price * item.qty;
+-    total += line.unitPrice;
++    total += line.lineTotal;
 `;
 
 describe("LiveLLMFixStrategy", () => {
@@ -43,12 +43,12 @@ describe("LiveLLMFixStrategy", () => {
     });
     const fix = await new LiveLLMFixStrategy(llm).propose({
       finding,
-      rootCause: "qty not multiplied into line total in reference-app/cart.ts",
+      rootCause: "qty not multiplied into line total in web/src/app/api/checkout/_cart.ts",
       trace: null,
     });
     expect(fix).not.toBeNull();
     expect(fix!.strategy).toBe("live-llm");
-    expect(fix!.fixDiff).toContain("item.price * item.qty");
+    expect(fix!.fixDiff).toContain("line.lineTotal");
     expect(fix!.fixDiff).not.toContain("```");
   });
 
@@ -89,7 +89,7 @@ describe("extractDiff / looksLikeUnifiedDiff", () => {
 
   it("picks the real diff fence even when a code block precedes it", () => {
     const out = extractDiff("Run this first:\n```bash\nnpm test\n```\nThen apply:\n```diff\n" + CANONICAL_DIFF + "```");
-    expect(out).toContain("item.price * item.qty");
+    expect(out).toContain("line.lineTotal");
     expect(out).not.toContain("npm test");
   });
 

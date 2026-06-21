@@ -8,9 +8,8 @@
  * the seam between detection → triage → dashboard silently breaks. CI catches it
  * here instead of in the demo.
  *
- * Deterministic + offline: reads only repo-root files (fixtures/, reference-app/,
- * src/cache). No network, no env, no daemon. Intentionally does NOT read web/
- * (the dashboard's fixture copy is a separate lane's surface).
+ * Deterministic + offline: reads only repo-root files (fixtures/, src/cache). No
+ * network, no env, no daemon.
  */
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
