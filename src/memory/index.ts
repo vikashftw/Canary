@@ -1,5 +1,5 @@
 /**
- * Bloodhound memory / persistence layer (Prajit's lane). The agent's memory:
+ * Canary memory / persistence layer (Prajit's lane). The agent's memory:
  *
  *  - `SeenStore`     — hot exact-match dedup (Vikash's frozen contract; Redis or
  *                      in-memory). Live behind `REDIS_URL`.

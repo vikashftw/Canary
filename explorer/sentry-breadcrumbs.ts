@@ -119,7 +119,7 @@ export class SentrySink implements BreadcrumbSink {
     const level = crumb.kind === "mismatch" ? "error" : "info";
     this.sentry.addBreadcrumb({
       type: crumb.kind === "mismatch" ? "error" : "default",
-      category: "bloodhound.reasoning",
+      category: "canary.reasoning",
       level,
       message: `${KIND_LABEL[crumb.kind]} ${crumb.message}`,
       ...(crumb.data ? { data: crumb.data } : {}),

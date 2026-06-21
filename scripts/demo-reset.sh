@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# demo-reset.sh — Bloodhound DEMO RELIABILITY KIT
+# demo-reset.sh — Canary DEMO RELIABILITY KIT
 #
 # Deterministic reset between demo runs. Puts every stateful surface back to a
 # known-clean starting point so the on-stage beats fire identically every time:
@@ -47,7 +47,7 @@ WARN_COUNT=0
 warn() { echo "  ⚠  $*" >&2; WARN_COUNT=$((WARN_COUNT + 1)); }
 
 echo "════════════════════════════════════════════════════════════"
-echo "  🐶 BLOODHOUND DEMO RESET"
+echo "  🐶 CANARY DEMO RESET"
 echo "  repo:   ${REPO_DIR}"
 echo "  app:    ${BASE_URL}"
 echo "  sentry: ${SENTRY_BASE}/organizations/${SENTRY_ORG_VAL}/issues/${SENTRY_ISSUE_ID}/"

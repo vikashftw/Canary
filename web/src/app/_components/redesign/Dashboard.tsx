@@ -1,6 +1,6 @@
 "use client";
 
-// Bloodhound — the dashboard judges see.
+// Canary — the dashboard judges see.
 //
 // PRIMARY EXPERIENCE: the LIVE autonomy view. One long-horizon autonomous agent
 // that monitors analytics, detects anomalies, recalls memory, investigates,

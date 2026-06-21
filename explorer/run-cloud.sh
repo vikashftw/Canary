@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Run the Bloodhound explorer against a Browserbase CLOUD browser, end to end.
+# Run the Canary explorer against a Browserbase CLOUD browser, end to end.
 #
 # Browserbase runs the browser in the cloud, so it CANNOT reach your laptop's
 # localhost. We expose the local app via a tunnel and point APP_URL at the public

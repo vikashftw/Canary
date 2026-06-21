@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# demo-preflight.sh — Bloodhound DEMO RELIABILITY KIT
+# demo-preflight.sh — Canary DEMO RELIABILITY KIT
 #
 # Read-only health check. Run it at T-10 minutes (and any time you're nervous):
 # it prints a PASS/FAIL line for every load-bearing dependency of the live demo
@@ -55,7 +55,7 @@ http_code() {
 }
 
 echo "════════════════════════════════════════════════════════════"
-echo "  🐶 BLOODHOUND DEMO PREFLIGHT"
+echo "  🐶 CANARY DEMO PREFLIGHT"
 echo "  app:    ${BASE_URL}"
 echo "  sentry: ${SENTRY_BASE} (org ${SENTRY_ORG_VAL}, issue ${SENTRY_ISSUE_ID})"
 echo "  $(date '+%Y-%m-%d %H:%M:%S')"

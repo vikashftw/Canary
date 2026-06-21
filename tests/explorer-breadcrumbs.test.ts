@@ -69,7 +69,7 @@ describe("SentrySink (live-path wiring against a fake SDK)", () => {
     log.mismatch("observed $10");
 
     expect(breadcrumbs[0]).toMatchObject({
-      category: "bloodhound.reasoning",
+      category: "canary.reasoning",
       level: "info",
       message: "EXPECT total $20",
       data: { expectedTotal: 20 },

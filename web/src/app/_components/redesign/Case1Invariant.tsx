@@ -968,7 +968,7 @@ export function Case1Invariant() {
             flexWrap: "wrap",
           }}
         >
-          <BloodhoundMark />
+          <CanaryMark />
           <div style={{ minWidth: 0, flex: 1 }}>
             <div
               style={{
@@ -982,7 +982,7 @@ export function Case1Invariant() {
               Case 1 · UI-Invariant Test
             </div>
             <div style={{ font: `600 16px/1.2 ${SANS}`, color: C.ink }}>
-              Bloodhound{" "}
+              Canary{" "}
               <span style={{ color: C.muted, fontWeight: 400 }}>
                 — an agent drives checkout and catches a silent bug existing tests pass right over.
               </span>
@@ -1394,7 +1394,7 @@ export function Case1Invariant() {
 // Sub-components — all use theme.ts inline styles
 // ---------------------------------------------------------------------------
 
-function BloodhoundMark() {
+function CanaryMark() {
   return (
     <svg viewBox="0 0 24 24" width="24" height="24" fill="none" style={{ color: C.clay, flexShrink: 0 }}>
       <circle cx="12" cy="13" r="4.5" stroke="currentColor" strokeWidth="1.6" />

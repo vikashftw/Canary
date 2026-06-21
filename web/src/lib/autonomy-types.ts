@@ -1,4 +1,4 @@
-// autonomy-types.ts — FROZEN CONTRACT for Bloodhound's long-horizon autonomous agent.
+// autonomy-types.ts — FROZEN CONTRACT for Canary's long-horizon autonomous agent.
 //
 // CLIENT-SAFE: pure types + tiny pure helpers only (no node imports), so it can be
 // imported by the dashboard (redesign/*), the /api/autonomy/* routes, AND the

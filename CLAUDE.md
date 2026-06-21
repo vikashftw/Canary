@@ -1,7 +1,7 @@
 @../team-brain/context/active.md
 @../team-brain/AGENTS.md
 
-# Bloodhound (repo: `21`)
+# Canary (repo: `21`)
 
 Dual-oracle autonomous QA swarm. This repo holds the code; **team-brain** (sibling
 folder) holds the shared brain — read its `context/active.md` first.

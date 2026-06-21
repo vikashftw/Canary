@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Bloodhound triage CLI — the engine's subprocess entrypoint.
+ * Canary triage CLI — the engine's subprocess entrypoint.
  *
  *   npx tsx src/cli.ts <finding.json> [--write] [--out <dir>]
  *   cat finding.json | npx tsx src/cli.ts --stdin
@@ -21,15 +21,15 @@ import { triage, type TriageDeps } from "./triage/engine";
 import { createSeenStore } from "./memory/seen-store";
 import { createVerifier, toVerifierHook } from "./triage/verifier";
 
-const USAGE = `bloodhound-triage — run triage on a Finding
+const USAGE = `canary-triage — run triage on a Finding
 
 Usage:
-  bloodhound-triage <finding.json> [--write] [--out <dir>]
-  bloodhound-triage --stdin [--write] [--out <dir>]
+  canary-triage <finding.json> [--write] [--out <dir>]
+  canary-triage --stdin [--write] [--out <dir>]
 
 Options:
   --write        persist the regression test + Resolution to disk
-  --out <dir>    base dir for the written Resolution (default: .bloodhound)
+  --out <dir>    base dir for the written Resolution (default: .canary)
   -h, --help     show this help
 
 Output: the Resolution as JSON on stdout.
@@ -61,7 +61,7 @@ interface ParsedArgs {
 }
 
 function parseArgs(argv: string[]): ParsedArgs {
-  const args: ParsedArgs = { stdin: false, write: false, outDir: ".bloodhound", help: false };
+  const args: ParsedArgs = { stdin: false, write: false, outDir: ".canary", help: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--stdin") args.stdin = true;
@@ -164,7 +164,7 @@ export async function buildDeps(
   env: NodeJS.ProcessEnv,
   cwd: string = process.cwd(),
 ): Promise<TriageDeps> {
-  // Verification is env-gated (BLOODHOUND_VERIFY) and OFF by default, so the
+  // Verification is env-gated (CANARY_VERIFY) and OFF by default, so the
   // offline/CI/demo-spine run path is unchanged (verified:false unless proven).
   // When enabled, the engine runs the paired regression test and
   // `Resolution.verified` reflects the REAL pass/fail — closing the "verified is

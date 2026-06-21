@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* Bloodhound checkout — light clay-monochrome design tokens.
+/* Canary checkout — light clay-monochrome design tokens.
    Matches the dashboard's clay palette so the checkout surface looks at home in
    the Browserbase iframe. Signal colors: clay (#CC785C) = attention/brand/bug,
    green (#3F7D52) = verified/healthy. Off-system hues remapped on-brand. */
@@ -33,7 +33,7 @@
   --font-mono: var(--font-geist-mono);
 }
 
-/* Redesign: light clay-monochrome (Bloodhound Dashboard.dc.html). */
+/* Redesign: light clay-monochrome (Canary Dashboard.dc.html). */
 html {
   background: #f0eee6;
 }

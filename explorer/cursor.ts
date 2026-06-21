@@ -1,5 +1,5 @@
 /**
- * Synthetic mouse cursor for the Bloodhound Stagehand agent.
+ * Synthetic mouse cursor for the Canary Stagehand agent.
  *
  * Injects a realistic OS-style arrow pointer INTO the Browserbase page so the
  * agent's clicks become visible: a clean glide to each target, then a click

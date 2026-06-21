@@ -15,7 +15,7 @@ import {
   type AutonomyState,
 } from "../../../lib/autonomy-types";
 
-function BloodhoundMark() {
+function CanaryMark() {
   return (
     <svg viewBox="0 0 24 24" width="24" height="24" fill="none" style={{ color: C.clay }}>
       <circle cx="12" cy="13" r="4.5" stroke="currentColor" strokeWidth="1.6" />
@@ -95,10 +95,10 @@ export function AutonomyTopBar({
     >
       {/* brand + title */}
       <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
-        <BloodhoundMark />
+        <CanaryMark />
         <div style={{ minWidth: 0 }}>
           <div style={{ font: `600 15px/1.2 ${SANS}`, letterSpacing: "0.01em", color: C.ink }}>
-            Bloodhound{" "}
+            Canary{" "}
             <span style={{ color: C.muted, fontWeight: 400 }}>— autonomous QA agent</span>
           </div>
           <div style={{ marginTop: 3, font: `400 12px/1.3 ${SANS}`, color: C.muted }}>

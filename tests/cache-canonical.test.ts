@@ -33,7 +33,7 @@ const seeded: Finding = {
 
 describe("the cached diff is a real, applicable patch of the REAL checkout app", () => {
   // BUG-1 guard: the cached fix must patch the actual server-computed checkout
-  // (web/src/app/api/checkout/_cart.ts) so "Bloodhound fixes the REAL code" holds.
+  // (web/src/app/api/checkout/_cart.ts) so "Canary fixes the REAL code" holds.
   // If Shashank renames that file or changes the bug line, this goes red on purpose
   // — re-point the cached fix in src/cache/canonical.ts.
   const REAL_APP = "web/src/app/api/checkout/_cart.ts";

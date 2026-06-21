@@ -13,7 +13,7 @@ import type { Finding } from "../contracts/finding";
 import type { TraceData } from "../sentry/trace";
 import { summarizeTrace } from "../sentry/trace";
 
-export const JUDGE_SYSTEM_PROMPT = `You are the triage judge for Bloodhound, an autonomous QA system.
+export const JUDGE_SYSTEM_PROMPT = `You are the triage judge for Canary, an autonomous QA system.
 
 A detector (a browser agent, Sentry, or a history miner) flagged that an app's
 OBSERVED behavior did not match its EXPECTED behavior. Your job has two parts:
@@ -81,7 +81,7 @@ export function buildJudgeUserPrompt(finding: Finding, trace: TraceData | null):
  * Fix generation.
  * ------------------------------------------------------------------ */
 
-export const FIX_SYSTEM_PROMPT = `You are the fix generator for Bloodhound.
+export const FIX_SYSTEM_PROMPT = `You are the fix generator for Canary.
 
 Given a CONFIRMED bug, its root cause, and (optionally) the relevant source, produce
 the MINIMAL change that fixes it, as a unified diff.
@@ -130,7 +130,7 @@ export function buildFixUserPrompt(
  * Regression-test authoring.
  * ------------------------------------------------------------------ */
 
-export const REGRESSION_SYSTEM_PROMPT = `You are the regression-test author for Bloodhound.
+export const REGRESSION_SYSTEM_PROMPT = `You are the regression-test author for Canary.
 
 Write ONE Playwright test (TypeScript, using @playwright/test) that reproduces the
 repro steps and asserts the EXPLICIT INVARIANT from "expected", so the test FAILS on

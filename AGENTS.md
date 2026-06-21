@@ -1,4 +1,4 @@
-# AGENTS.md — Bloodhound code repo (`21`)
+# AGENTS.md — Canary code repo (`21`)
 
 > Shared brain is the sibling **team-brain** repo. Read `../team-brain/context/active.md`
 > first, then `../team-brain/AGENTS.md`. This file is repo-local conventions only.

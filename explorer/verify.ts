@@ -5,8 +5,8 @@
  * and exits 0 (pass) / 1 (fail) — the contract the engine's `CommandVerifier`
  * maps onto `Resolution.verified`. Wire the engine's verifier at it with:
  *
- *   BLOODHOUND_VERIFY=1 \
- *   BLOODHOUND_VERIFY_CMD="npx tsx explorer/verify.ts" \
+ *   CANARY_VERIFY=1 \
+ *   CANARY_VERIFY_CMD="npx tsx explorer/verify.ts" \
  *   APP_URL=<public url>   npx tsx src/cli.ts <finding.json>
  *
  * Browser = the detection explorer's getBrowserSession(): Browserbase cloud over
@@ -63,7 +63,7 @@ async function main(): Promise<void> {
     const cartTotal = money(await page.getByTestId("cart-total").textContent());
 
     // Optional evidence: capture what the cloud browser actually rendered.
-    const shot = process.env.BLOODHOUND_VERIFY_SHOT;
+    const shot = process.env.CANARY_VERIFY_SHOT;
     if (shot) {
       await page.screenshot({ path: shot, fullPage: true });
       console.log(`[verify] screenshot -> ${shot}`);

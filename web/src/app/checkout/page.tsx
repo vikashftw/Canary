@@ -1,6 +1,6 @@
 "use client";
 
-// Bloodhound — checkout cart (the buggy surface the oracles hunt).
+// Canary — checkout cart (the buggy surface the oracles hunt).
 //
 // A Sentry-styled billing/checkout surface: a catalog of plans you Add to a
 // cart, and an order-summary Panel that renders EXACTLY what the server returns.
@@ -101,9 +101,9 @@ export default function CheckoutPage() {
     <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-10 sm:px-8 sm:py-14">
       {/* ── Header ───────────────────────────────────────────────────────── */}
       <header className="bh-rise flex flex-wrap items-center gap-2.5">
-        <BloodhoundMark />
+        <CanaryMark />
         <span className="font-mono text-[13px] font-semibold tracking-[0.2em] text-foreground">
-          BLOODHOUND
+          CANARY
         </span>
         <span className="font-mono text-[12px] text-muted">/ checkout</span>
         <span className="ml-1 inline-flex items-center gap-1.5 rounded-full border border-muted/30 bg-panel-2 px-2 py-0.5 font-mono text-[10px] text-muted">
@@ -197,8 +197,8 @@ function TraceLabel({ traceId }: { traceId?: string }) {
   );
 }
 
-/** Minimal bloodhound/scent mark — a paw-ish target glyph (clay, matches dashboard). */
-function BloodhoundMark() {
+/** Minimal canary/scent mark — a paw-ish target glyph (clay, matches dashboard). */
+function CanaryMark() {
   return (
     <svg viewBox="0 0 24 24" className="h-6 w-6 text-accent" fill="none" aria-hidden>
       <circle cx="12" cy="13" r="4.5" stroke="currentColor" strokeWidth="1.6" />

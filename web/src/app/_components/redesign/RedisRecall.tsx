@@ -168,7 +168,7 @@ export function RedisRecall({ view }: { view: DashboardView }) {
                   color: C.ink,
                 }}
               >
-                similar to a bug Bloodhound already
+                similar to a bug Canary already
               </span>
               <span
                 style={{

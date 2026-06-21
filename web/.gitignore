@@ -42,5 +42,5 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# bloodhound findings hand-off (runtime artifact)
-.bloodhound/
+# canary findings hand-off (runtime artifact)
+.canary/

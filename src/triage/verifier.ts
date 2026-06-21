@@ -264,17 +264,17 @@ export interface CreateVerifierOptions {
  * Build the live verifier from the environment, or null when verification is not
  * enabled. Mirrors `createLLMClient` / `createTraceClient` / `createSeenStore`:
  * the live impl activates ONLY when its env var is present, so an offline/CI run
- * (no `BLOODHOUND_VERIFY`) leaves `Resolution.verified` exactly as before — false
+ * (no `CANARY_VERIFY`) leaves `Resolution.verified` exactly as before — false
  * unless a verifier actually ran the regression test and it passed. This is the
  * seam that makes `verified` honest in the real run paths (CLI + dashboard),
  * rather than a field nothing ever sets (team verify-lane #3).
  *
- *   BLOODHOUND_VERIFY             truthy (1/true/yes/on) → enable; else null.
- *   BLOODHOUND_VERIFY_CMD         command + base args, whitespace-split
+ *   CANARY_VERIFY             truthy (1/true/yes/on) → enable; else null.
+ *   CANARY_VERIFY_CMD         command + base args, whitespace-split
  *                                 (default "npx playwright test"); the paired
  *                                 regression test path is appended as the last arg.
- *   BLOODHOUND_VERIFY_CWD         working dir for the run (default `opts.cwd`).
- *   BLOODHOUND_VERIFY_TIMEOUT_MS  per-run timeout (default CommandVerifier's 120s).
+ *   CANARY_VERIFY_CWD         working dir for the run (default `opts.cwd`).
+ *   CANARY_VERIFY_TIMEOUT_MS  per-run timeout (default CommandVerifier's 120s).
  *
  * Fails closed: a timeout, a non-zero exit, or a spawn error all read as
  * not-verified (see `CommandVerifier` + `classifyExitCode`), so a broken or
@@ -286,20 +286,20 @@ export function createVerifier(opts: CreateVerifierOptions = {}): Verifier | nul
   // bare `{}` isn't allowed — `env?.X` works the same under the engine's and the
   // web app's tsconfigs (the web build type-checks this file via `@engine/*`).
   const env = opts.env;
-  if (!isEnabledFlag(env?.BLOODHOUND_VERIFY)) return null;
+  if (!isEnabledFlag(env?.CANARY_VERIFY)) return null;
 
-  const spec = (env?.BLOODHOUND_VERIFY_CMD ?? "npx playwright test").trim();
+  const spec = (env?.CANARY_VERIFY_CMD ?? "npx playwright test").trim();
   const tokens = spec.split(/\s+/).filter(Boolean);
   const command = tokens[0];
-  if (!command) return null; // BLOODHOUND_VERIFY_CMD blank → misconfigured, treat as disabled
+  if (!command) return null; // CANARY_VERIFY_CMD blank → misconfigured, treat as disabled
   const baseArgs = tokens.slice(1);
 
-  const timeoutMs = parsePositiveInt(env?.BLOODHOUND_VERIFY_TIMEOUT_MS);
+  const timeoutMs = parsePositiveInt(env?.CANARY_VERIFY_TIMEOUT_MS);
   return new CommandVerifier({
     command,
     // Target the regression test the engine paired with this fix.
     args: (ctx) => [...baseArgs, ctx.regressionTest.path],
-    cwd: env?.BLOODHOUND_VERIFY_CWD || opts.cwd,
+    cwd: env?.CANARY_VERIFY_CWD || opts.cwd,
     ...(timeoutMs !== null ? { timeoutMs } : {}),
     run: opts.run,
   });

@@ -1,4 +1,4 @@
-// Bloodhound checkout — domain + in-memory state for the demo's silent bug.
+// Canary checkout — domain + in-memory state for the demo's silent bug.
 //
 // This module is the single source of truth for the checkout API surface:
 //   - the Sentry-themed catalog,
@@ -194,14 +194,14 @@ export function getTraceId(): string {
 }
 
 // ---------------------------------------------------------------------------
-// Findings hand-off store — module array + a JSONL append to .bloodhound/.
+// Findings hand-off store — module array + a JSONL append to .canary/.
 // This is the seam the explorer POSTs a `Finding` to and the dashboard reads.
 // ---------------------------------------------------------------------------
 const FINDINGS: Finding[] = ((
   globalThis as { __bhFindings?: Finding[] }
 ).__bhFindings ??= []);
 
-const FINDINGS_DIR = path.join(process.cwd(), ".bloodhound");
+const FINDINGS_DIR = path.join(process.cwd(), ".canary");
 const FINDINGS_FILE = path.join(FINDINGS_DIR, "findings.jsonl");
 
 /** Append a Finding to the in-memory array + the JSONL log. Returns new count. */

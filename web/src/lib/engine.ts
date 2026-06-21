@@ -2,7 +2,7 @@
 //
 // SERVER-ONLY (imported only by the `/api/run` route; pulls in `@engine/*`,
 // which use `node:crypto`, `node-redis`, and `fetch`). This is the single,
-// clearly-marked seam between the dashboard and Bloodhound's REAL triage engine.
+// clearly-marked seam between the dashboard and Canary's REAL triage engine.
 //
 // ┌───────────────────────────────────────────────────────────────────────────┐
 // │ THIS IS NOW THE REAL ENGINE.                                                │

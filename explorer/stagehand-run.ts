@@ -1,5 +1,5 @@
 /**
- * Bloodhound Stagehand agent — Slice 2 (live Browserbase cloud run).
+ * Canary Stagehand agent — Slice 2 (live Browserbase cloud run).
  *
  * INVARIANT (declared up front, asserted authoritatively below):
  *
@@ -387,7 +387,7 @@ async function main(): Promise<void> {
       );
       reasoning.ok("invariant holds: cart total === sum(lineTotals)");
       reasoning.conclude(
-        "Bloodhound agent: checkout invariant holds (no silent bug)",
+        "Canary agent: checkout invariant holds (no silent bug)",
         false,
       );
       await reasoning.flush();
@@ -467,7 +467,7 @@ async function main(): Promise<void> {
 
     // Seal the reasoning trail into the Sentry event that carries this Finding.
     reasoning.conclude(
-      "Bloodhound silent bug [" +
+      "Canary silent bug [" +
         id +
         "]: " +
         observedStr +

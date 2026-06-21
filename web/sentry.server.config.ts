@@ -1,4 +1,4 @@
-// Sentry — server-side (Node.js runtime) init for the Bloodhound web app.
+// Sentry — server-side (Node.js runtime) init for the Canary web app.
 //
 // Loaded by `instrumentation.ts` -> register() when NEXT_RUNTIME === "nodejs".
 // SDK: @sentry/nextjs v10 (App Router). See team-brain reference/api-contracts.md

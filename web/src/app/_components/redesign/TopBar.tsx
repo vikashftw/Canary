@@ -26,7 +26,7 @@ export function TopBar({ view, actions }: { view: DashboardView; actions: Dashbo
         <circle cx="17.5" cy="7" r="1.5" fill="currentColor" opacity="0.85" />
       </svg>
       <span style={{ font: `600 13px/1 ${SANS}`, letterSpacing: "0.04em", color: C.ink }}>
-        Bloodhound
+        Canary
       </span>
       <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 10 }}>
         {view.showTrigger && (

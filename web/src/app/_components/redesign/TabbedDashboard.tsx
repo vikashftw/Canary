@@ -1,6 +1,6 @@
 "use client";
 
-// TabbedDashboard — two-tab wrapper for the Bloodhound hackathon dashboard.
+// TabbedDashboard — two-tab wrapper for the Canary hackathon dashboard.
 //
 // Tab 1 (default): Case 1 · UI-Invariant Test — the live Stagehand/Browserbase
 //   agent flow (<Case1Invariant/>). Leads with the moat so judges see it first.

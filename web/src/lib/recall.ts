@@ -13,7 +13,7 @@
 //   • the issue-state + known-fix JOIN uses a SEEDED Fake finding store — never a
 //     live Sentry write, so this read-only panel can't spam real issues.
 //
-// The curated memory below is what Bloodhound has "seen on prior runs": the
+// The curated memory below is what Canary has "seen on prior runs": the
 // resolved cart-total bug (the match) + two distractors. The incoming query is the
 // SAME bug, reworded — so recall lights up "we've seen this" with the known fix.
 import type { Finding, Resolution } from "@engine/contracts";
