@@ -10,7 +10,20 @@ export {
   createLLMClient,
 } from "./llm";
 
-export { JUDGE_SYSTEM_PROMPT, buildJudgeUserPrompt } from "./prompts";
+export {
+  JUDGE_SYSTEM_PROMPT,
+  buildJudgeUserPrompt,
+  FIX_SYSTEM_PROMPT,
+  buildFixUserPrompt,
+  REGRESSION_SYSTEM_PROMPT,
+  buildRegressionUserPrompt,
+} from "./prompts";
 
 export type { Judgment, JudgeOptions } from "./judge";
 export { judge, JudgeError, JUDGMENT_SCHEMA, parseJsonObject } from "./judge";
+
+export type { FixStrategy, FixStrategyName, ProposedFix, FixInput } from "./fixer";
+export { LiveLLMFixStrategy, FixError, extractDiff, looksLikeUnifiedDiff } from "./fixer";
+
+export type { RegressionTest, RegressionOptions } from "./regression";
+export { generateRegressionTest, defaultRegressionTestPath, RegressionError, extractCode } from "./regression";
