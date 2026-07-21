@@ -1,0 +1,33 @@
+name: Band CI
+
+# The Bloodhound x Band integration is a Python package (band-sdk). It is
+# independent of the Node/web toolchain, so it gets its own path-filtered job.
+on:
+  push:
+    paths:
+      - "band/**"
+      - ".github/workflows/band-ci.yml"
+  pull_request:
+    paths:
+      - "band/**"
+      - ".github/workflows/band-ci.yml"
+
+jobs:
+  band:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: band
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -e ".[dev]"
+      - name: Lint
+        run: |
+          ruff check bloodhound_band tests
+          ruff format --check bloodhound_band tests
+      - name: Test
+        run: pytest -q

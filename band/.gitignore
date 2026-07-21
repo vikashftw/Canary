@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+.venv/
+
+# Provisioned Band credentials + secrets — NEVER commit.
+agent_config.yaml
+.agent_ids.txt
+.band_room
+.env
